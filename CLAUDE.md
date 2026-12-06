@@ -67,7 +67,7 @@ src/main/kotlin/org/sajith/agentcli/plugin/
 │   ├── AgentCliSessionFileEditor.kt   # FileEditor implementation
 │   ├── AgentCliSessionFileEditorProvider.kt  # Registers the file editor
 │   └── AgentCliSessionFileIconProvider.kt    # Custom icon for editor tabs
-├── review/                       # Review comments for agent sessions (see review_comments_plan.md)
+├── review/                       # Review comments for agent sessions (see docs/review_comments_plan.md)
 │   ├── model/ReviewModels.kt     # JSON data classes (pending comments, submitted batches)
 │   ├── storage/                  # ReviewFiles (disk I/O under .agent-cli/review/), ReviewJson (Gson + validation)
 │   ├── ReviewStore.kt            # Project service: in-memory state, debounced saves, REVIEW_CHANGED_TOPIC

@@ -51,7 +51,7 @@ sealed class ReviewNode {
 }
 
 /**
- * Builds the tree shown in the Review view (review_comments_plan.md §7.2):
+ * Builds the tree shown in the Review view (docs/review_comments_plan.md §7.2):
  *
  * ```
  * Pending (3)

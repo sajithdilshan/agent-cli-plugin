@@ -1,6 +1,6 @@
 package org.sajith.agentcli.plugin.terminal
 
-/** Turns a prompt into the bytes typed into the agent's terminal (review_comments_plan.md §6.3). */
+/** Turns a prompt into the bytes typed into the agent's terminal (docs/review_comments_plan.md §6.3). */
 object PromptPaste {
     private const val PASTE_START = "\u001b[200~"
     private const val PASTE_END = "\u001b[201~"

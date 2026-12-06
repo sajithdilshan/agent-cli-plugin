@@ -34,7 +34,7 @@ data class SessionChoice(
 
 /**
  * Lets the user pick the target session and review or edit the prompt before sending
- * (review_comments_plan.md §6.1).
+ * (docs/review_comments_plan.md §6.1).
  *
  * [buildPrompt] renders the template for a delivery mode; [preferredDelivery] picks the default
  * mode for a session (by size and bracketed-paste support).

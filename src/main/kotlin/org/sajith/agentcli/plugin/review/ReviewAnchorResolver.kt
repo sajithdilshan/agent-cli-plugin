@@ -17,7 +17,7 @@ sealed interface Anchor {
 }
 
 /**
- * Finds where comments belong in a file's current text (review_comments_plan.md §5.3):
+ * Finds where comments belong in a file's current text (docs/review_comments_plan.md §5.3):
  *
  * 1. If the text is unchanged since the range was stored (same [ContentHash]), use the stored range.
  * 2. Otherwise look for the snippet verbatim and take the occurrence closest to the stored line.

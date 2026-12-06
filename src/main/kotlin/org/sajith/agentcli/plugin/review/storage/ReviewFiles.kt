@@ -19,7 +19,7 @@ import kotlin.io.path.nameWithoutExtension
 import kotlin.io.path.readText
 
 /**
- * Plain file I/O for <project>/.agent-cli/review/ (review_comments_plan.md §3). No IntelliJ
+ * Plain file I/O for <project>/.agent-cli/review/ (docs/review_comments_plan.md §3). No IntelliJ
  * services, so it can be tested against a temp directory.
  *
  * Every method does blocking disk I/O: call from a background thread, never the EDT.

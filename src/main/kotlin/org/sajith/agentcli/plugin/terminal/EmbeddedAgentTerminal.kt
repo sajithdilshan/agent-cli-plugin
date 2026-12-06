@@ -111,7 +111,7 @@ class EmbeddedAgentTerminal(
 
     /**
      * Types [prompt] into the agent and presses Enter, as if the user had pasted it
-     * (review_comments_plan.md §6.3). Safe to call from any thread; returns immediately.
+     * (docs/review_comments_plan.md §6.3). Safe to call from any thread; returns immediately.
      */
     fun sendPrompt(prompt: String) {
         val payload = PromptPaste.encode(prompt, bracketedPaste = supportsBracketedPaste)

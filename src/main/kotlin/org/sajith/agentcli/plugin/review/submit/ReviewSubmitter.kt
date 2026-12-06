@@ -26,7 +26,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 
 /**
- * Runs the Submit flow (review_comments_plan.md §6.2):
+ * Runs the Submit flow (docs/review_comments_plan.md §6.2):
  *
  * 1. Check the comments against the current file text and reserve a batch id (background).
  * 2. Show the Submit dialog, unless the user chose to skip the preview (EDT).

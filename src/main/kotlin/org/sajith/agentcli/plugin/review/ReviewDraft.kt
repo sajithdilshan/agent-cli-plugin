@@ -5,7 +5,7 @@ import org.sajith.agentcli.plugin.review.model.ReviewComment
 
 /**
  * The comments about to be submitted, checked against the files' current text so the agent gets
- * up-to-date line numbers and an honest "(not found)" marker (review_comments_plan.md §6.2 step 2).
+ * up-to-date line numbers and an honest "(not found)" marker (docs/review_comments_plan.md §6.2 step 2).
  */
 object ReviewDraft {
     /**

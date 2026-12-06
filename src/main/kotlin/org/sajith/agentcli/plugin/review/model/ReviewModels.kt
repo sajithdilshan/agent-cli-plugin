@@ -1,7 +1,7 @@
 package org.sajith.agentcli.plugin.review.model
 
 /*
- * Data stored under <project>/.agent-cli/review/ (see review_comments_plan.md §3).
+ * Data stored under <project>/.agent-cli/review/ (see docs/review_comments_plan.md §3).
  *
  * These classes are serialised with Gson. Gson does not run Kotlin constructors, so a field that is
  * missing from the JSON ends up null even if it is declared non-null here. ReviewJson validates

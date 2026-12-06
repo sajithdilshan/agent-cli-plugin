@@ -16,7 +16,7 @@ import java.util.UUID
 
 /**
  * Editor action "Add Agent Comment": comments on the selection, or on the caret line when nothing
- * is selected (review_comments_plan.md §5.1).
+ * is selected (docs/review_comments_plan.md §5.1).
  */
 class AddReviewCommentAction : DumbAwareAction() {
     override fun getActionUpdateThread() = ActionUpdateThread.BGT

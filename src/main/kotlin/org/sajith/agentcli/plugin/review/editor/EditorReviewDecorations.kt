@@ -27,7 +27,7 @@ import java.awt.event.ComponentEvent
 
 /**
  * The comment decorations of one editor: a highlight, a gutter icon and an inlay per comment
- * (review_comments_plan.md §5.2–5.3).
+ * (docs/review_comments_plan.md §5.2–5.3).
  *
  * The [ReviewStore] is the single source of truth; this class only mirrors it. [sync] is called
  * whenever the store changes and adds or removes decorations by diffing against what is shown.

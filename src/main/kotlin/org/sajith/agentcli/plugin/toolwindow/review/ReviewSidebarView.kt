@@ -32,7 +32,7 @@ import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
 
 /**
- * The "Review Comments" card of the sidebar (review_comments_plan.md §7.2): pending comments grouped
+ * The "Review Comments" card of the sidebar (docs/review_comments_plan.md §7.2): pending comments grouped
  * by file, and submitted batches. Rebuilt from the [ReviewStore] on every change.
  */
 class ReviewSidebarView(

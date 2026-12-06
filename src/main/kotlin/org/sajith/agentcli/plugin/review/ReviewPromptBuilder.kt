@@ -4,7 +4,7 @@ import org.sajith.agentcli.plugin.review.model.BatchComment
 import org.sajith.agentcli.plugin.review.model.DeliveryMode
 import org.sajith.agentcli.plugin.review.model.ReviewComment
 
-/** Builds the prompt and the review .md file from pending comments (review_comments_plan.md §4). */
+/** Builds the prompt and the review .md file from pending comments (docs/review_comments_plan.md §4). */
 object ReviewPromptBuilder {
     val DEFAULT_TEMPLATE =
         """

@@ -4,7 +4,7 @@ import org.sajith.agentcli.plugin.review.model.BatchComment
 
 /**
  * Renders labelled comments as the compact markdown block the agent reads
- * (review_comments_plan.md §4.2):
+ * (docs/review_comments_plan.md §4.2):
  *
  * ```
  * ## README.md

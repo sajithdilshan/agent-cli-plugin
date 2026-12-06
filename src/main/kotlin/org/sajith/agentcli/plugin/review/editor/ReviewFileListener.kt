@@ -11,7 +11,7 @@ import org.sajith.agentcli.plugin.review.ReviewStore
 
 /**
  * Keeps comment paths correct when files or directories are renamed or moved
- * (review_comments_plan.md §5.4). Deleted files need nothing here: their comments stay pending and
+ * (docs/review_comments_plan.md §5.4). Deleted files need nothing here: their comments stay pending and
  * show as orphaned in the Review view.
  */
 class ReviewFileListener(
