@@ -129,6 +129,7 @@
                 text="Submit Review Comments…"
                 description="Send all pending agent comments to an agent session"
                 icon="AllIcons.Vcs.Push">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift ENTER"/>
             <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="AgentCli.AddReviewComment"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
