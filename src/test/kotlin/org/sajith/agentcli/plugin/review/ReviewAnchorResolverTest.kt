@@ -9,7 +9,7 @@ class ReviewAnchorResolverTest {
     private fun resolve(
         text: String,
         comment: ReviewComment,
-    ): Anchor = ReviewAnchorResolver.resolveAll(text, listOf(comment)).getValue(comment.id)
+    ): Anchor = ReviewAnchorResolver.resolveAll(text, listOf(comment)).anchors.getValue(comment.id)
 
     private fun foundText(
         text: String,

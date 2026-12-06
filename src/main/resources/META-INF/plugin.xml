@@ -104,5 +104,24 @@
                            displayType="BALLOON"
                            isLogByDefault="false"
                            toolWindowId="Agent CLI"/>
+
+        <!-- Review comments: decorate editors with pending agent comments. -->
+        <editorFactoryListener implementation="org.sajith.agentcli.plugin.review.editor.ReviewEditorDecorator$EditorListener"/>
     </extensions>
+
+    <projectListeners>
+        <listener class="org.sajith.agentcli.plugin.review.editor.ReviewFileListener"
+                  topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+    </projectListeners>
+
+    <actions>
+        <action id="AgentCli.AddReviewComment"
+                class="org.sajith.agentcli.plugin.review.actions.AddReviewCommentAction"
+                text="Add Agent Comment"
+                description="Leave a review comment for an agent session on the selection or the current line"
+                icon="AllIcons.General.Balloon">
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift M"/>
+            <add-to-group group-id="EditorPopupMenu" anchor="first"/>
+        </action>
+    </actions>
 </idea-plugin>

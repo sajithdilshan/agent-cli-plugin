@@ -28,13 +28,18 @@ sealed interface Anchor {
  * of one file are resolved in one call so the text is indexed only once.
  */
 object ReviewAnchorResolver {
+    /** Anchors by comment id, plus the [ContentHash] of the text they were resolved against. */
+    data class Resolution(
+        val anchors: Map<String, Anchor>,
+        val contentHash: String,
+    )
+
     fun resolveAll(
         text: CharSequence,
         comments: List<ReviewComment>,
-    ): Map<String, Anchor> {
-        if (comments.isEmpty()) return emptyMap()
+    ): Resolution {
         val context = Context(text)
-        return comments.associate { it.id to resolve(context, it) }
+        return Resolution(comments.associate { it.id to resolve(context, it) }, context.hash)
     }
 
     private fun resolve(

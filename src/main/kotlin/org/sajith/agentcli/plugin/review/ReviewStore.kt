@@ -36,6 +36,9 @@ class ReviewStore(
 
     @Volatile private var dirty = false
 
+    /** Comments whose text couldn't be found in their (open) file. Not persisted; recomputed on open. */
+    @Volatile private var orphaned: Set<String> = emptySet()
+
     /** False for projects without a base directory (e.g. the default project); the feature is off there. */
     val isAvailable: Boolean get() = files != null
 
@@ -47,6 +50,9 @@ class ReviewStore(
     init {
         if (files != null) ApplicationManager.getApplication().executeOnPooledThread { loadFromDisk(files) }
     }
+
+    /** Ids of pending comments currently known to be orphaned. */
+    val orphanedIds: Set<String> get() = orphaned
 
     fun commentsForFile(path: String): List<ReviewComment> = pending.filter { it.file == path }
 
@@ -62,6 +68,22 @@ class ReviewStore(
         if (changed.isEmpty()) return
         val byId = changed.associateBy { it.id }
         updatePending { list -> list.map { byId[it.id] ?: it } }
+    }
+
+    /**
+     * Records the anchoring result for [resolvedIds]: those in [nowOrphaned] are orphaned, the rest
+     * are not. Notifies listeners only if something changed.
+     */
+    fun updateOrphaned(
+        resolvedIds: Collection<String>,
+        nowOrphaned: Set<String>,
+    ) {
+        val changed =
+            synchronized(lock) {
+                val updated = orphaned - resolvedIds.toSet() + nowOrphaned
+                (updated != orphaned).also { orphaned = updated }
+            }
+        if (changed) fireChanged()
     }
 
     fun remove(id: String) = updatePending { list -> list.filterNot { it.id == id } }
