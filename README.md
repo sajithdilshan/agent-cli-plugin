@@ -1,6 +1,6 @@
 # Agent CLI (IntelliJ Platform plugin)
 
-An [IntelliJ Platform](https://plugins.jetbrains.com/docs/intellij/welcome.html) plugin that runs **AI agent CLI** sessions inside the IDE: a full **xterm.js** terminal in an embedded browser (**JCEF**), backed by a **PTY**, with a session sidebar, resume from local history, attention notifications, and the option to host sessions in regular editor tabs.
+An [IntelliJ Platform](https://plugins.jetbrains.com/docs/intellij/welcome.html) plugin that runs **AI agent CLI** sessions inside the IDE: a full **xterm.js** terminal in an embedded browser (**JCEF**), backed by a **PTY**, with a session sidebar, resume from local history, attention notifications, review comments you can send to an agent, and the option to host sessions in regular editor tabs.
 
 Currently supported agents:
 
@@ -36,7 +36,7 @@ No Warranty: This software is provided "as is," without warranty of any kind. Us
 * **Open session in code editor** — right-click any active or historical session in the sidebar and pick **Open in Code Editor** to move the session into a regular editor tab. A **Return to plugin view** link at the top of the tab moves it back to the tool window. Each transition is a clean close + resume, so the sidebar's active-sessions list stays in sync regardless of where the session is displayed; closing the editor tab closes the session.
 * **Attention notifications** — when an agent needs your input (permission prompt, idle confirmation, Codex permission request), the session row shows a red dot instead of the green play icon and an IDE balloon pops up (with an OS banner). Opt-in: install the hooks from **Settings → Tools → Agent CLI → Attention Notifications** and they merge idempotently into `~/.claude/settings.json` and `~/.codex/hooks.json` with `.bak` backups; Uninstall cleanly removes them. Windows is supported via a bundled PowerShell script. Agents launched outside the IDE are a no-op — the hook skips the HTTP call entirely.
 * **Clickable file links (Claude Code mod)** — opt-in under **Settings → Tools → Agent CLI → Claude Code Mods**. Adds a link under each Claude Code tool call that touches a file; clicking it opens the file in the IDE at the changed line. Links are limited to the session's working directory and the project, and the file is refreshed from disk before opening.
-* **Review comments** — leave Google-Docs-style comments for the agent on any project file instead of typing feedback into the terminal. Select code or text (or put the caret on a line), right-click → **Add Agent Comment** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M` on macOS). Comments show as a highlight, a gutter icon and a box under the code, and follow the text when the file changes. The **Review Comments** view in the sidebar lists them by file; **Submit** (`Ctrl+Alt+Shift+Enter`, `⌘⌥⇧↩` on macOS) opens an editable prompt preview, pastes all comments into the session you pick as one prompt, and asks the agent for a one-line summary per comment. Submitted comments are cleared from the editor and kept as history in `<project>/.agent-cli/review/` (git-ignored, capped per project).
+* **Review comments** — leave Google-Docs-style comments on code or markdown files and send them all to a session as one prompt; the agent replies with a summary per comment. See [Review comments](#review-comments).
 * **High-performance embedded terminal** — xterm.js-based with optional watermark flow control, clickable URL detection, UTF-8 encoding, and a 10,000-line scrollback buffer.
 * **Theme sync** — terminal colors and scrollbars follow the IDE look-and-feel / editor colors and update dynamically when the theme changes.
 * **Settings** — per-agent enable toggles and launch commands, terminal font size, and flow control toggle in **Settings → Tools → Agent CLI**.
@@ -107,6 +107,58 @@ Resume reuses the underlying agent's syntax with the project path injected, e.g.
 
 This assumes the wrapper preserves the underlying agent's on-disk history layout under the configured history dir (just rooted at a different path). If a wrapper restructures the transcript layout, the underlying-agent parser won't find its sessions.
 
+## Review comments
+
+Instead of switching back to the terminal to describe what to change, comment directly on the files the agent produced and send everything in one go.
+
+### Workflow
+
+1. **Comment.** Select code or text in any project file (or just put the caret on a line), then right-click → **Add Agent Comment** or press `Ctrl+Alt+Shift+M` (`⌘⌥⇧M` on macOS). Type the comment and save with `Ctrl+Enter` (`⌘↩`). The comment appears as a highlight, a gutter icon and a box under the code; click the icon or the box to edit or delete it.
+2. **Review.** Click the **Review Comments** icon in the sidebar's icon strip (it shows a badge with the number of pending comments). Pending comments are listed by file; double-click one to jump to it, right-click to edit or delete it.
+3. **Submit.** Press `Ctrl+Alt+Shift+Enter` (`⌘⌥⇧↩`), click **Submit** in the Review view, or use the editor's right-click menu or **Tools → Submit Review Comments…**. Pick the session and check (or edit) the prompt, then **Send**. All pending comments go to the session as one prompt.
+4. **Read the summary.** The agent works through the comments and replies with one line per comment, e.g. `C2: done: reworded the intro.` Submitted comments disappear from the editor and move to **Sent** in the Review view.
+
+Both shortcuts can be changed under **Settings → Keymap** (search for "Add Agent Comment" or "Submit Review Comments").
+
+### What the agent receives
+
+Comments are numbered C1, C2, … and grouped by file, each with the quoted code it refers to, so the agent can find the spot even if line numbers have shifted:
+
+````
+Address these review comments. Line numbers may be stale; find each spot by its quoted text. "(not found)" means the quoted text is gone; use judgement or say it no longer applies.
+When done, reply one line per comment: C<n>: done | partial | skipped: what changed or why not.
+
+## src/main/kotlin/com/example/SessionPanel.kt
+C1 L42-48:
+```kotlin
+private fun createTerminal(
+…
+}
+```
+→ Extract this, it's duplicated in the editor tab.
+
+## README.md
+C2 L10: `The **ultimate** way to run agents in your IDE!`
+→ Tone this down, keep it factual.
+````
+
+The text around the comments comes from a template you can edit under **Settings → Tools → Agent CLI → Review Comments** (see [Configuration](#configuration)). Large reviews are sent as a short prompt pointing the agent at the review file instead of pasting every comment.
+
+### Comments follow your code
+
+* Comments stay attached to their text while you or the agent edit the file, including when the agent rewrites the file on disk.
+* If the commented text is removed, the comment shows a warning icon and is marked **(not found)**; it can still be edited, deleted or submitted.
+* Renaming or moving a file keeps its comments. Pending comments survive IDE restarts.
+
+### Where reviews are stored
+
+Everything lives in the project under `.agent-cli/review/`:
+
+* `pending.json` — comments not submitted yet.
+* `<timestamp>.json` and `<timestamp>.md` — one pair per submitted review. The JSON drives the **Sent** list; the markdown is what the agent reads when a review is sent as a file.
+
+The plugin writes `.agent-cli/.gitignore` so none of this is committed. Only the last 50 submitted reviews are kept (configurable). From **Sent** you can open a review file, delete a review, or **Re-add as Pending** a comment the agent skipped.
+
 ## Development
 
 ### Prerequisites
@@ -153,6 +205,8 @@ Platform version is controlled via `gradle.properties` (`platformVersion`); the 
 * **History empty** — history is resolved from the agent's project folder under your home directory; paths must match how the agent encodes the project.
 * **Terminal output looks laggy on huge paste-ins** — try enabling **Flow control** in settings. Disabled by default
     because it adds a small round-trip per \~200 KB of output.
+* **Review prompt shows up in the agent but isn't submitted** — the plugin presses Enter shortly after pasting; press Enter yourself, and please open an issue naming the agent.
+* **Add Agent Comment is greyed out** — comments can only be added to text files inside the project directory (not library sources, scratch files or files over 5 MB).
 * **Attention balloon never fires** — re-install hooks from **Settings → Tools → Agent CLI → Attention Notifications** after upgrading the plugin or the agent CLI.
 
 ## Version
