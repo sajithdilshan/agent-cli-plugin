@@ -6,11 +6,13 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.actionSystem.ActionToolbar
+import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.project.DumbAwareToggleAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.JBColor
@@ -20,6 +22,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.scale.JBUIScale
 import com.intellij.util.ui.JBUI
 import org.sajith.agentcli.plugin.AgentType
+import org.sajith.agentcli.plugin.review.ReviewStore
 import org.sajith.agentcli.plugin.session.AgentCliSession
 import org.sajith.agentcli.plugin.session.ClaudeCodeHistoryReader
 import org.sajith.agentcli.plugin.session.CodexHistoryReader
@@ -28,6 +31,8 @@ import org.sajith.agentcli.plugin.session.HistoricalSession
 import org.sajith.agentcli.plugin.session.SandboxHistoryReader
 import org.sajith.agentcli.plugin.session.SessionManager
 import org.sajith.agentcli.plugin.settings.AgentCliSettings
+import org.sajith.agentcli.plugin.toolwindow.review.CountBadgeIcon
+import org.sajith.agentcli.plugin.toolwindow.review.ReviewSidebarView
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Color
@@ -104,6 +109,10 @@ class SessionSidebarPanel(
     private var iconStripToolbar: ActionToolbar? = null
     private var toggleButtonVisible = true
 
+    /** The list area shows either the sessions (active + history) or the review comments. */
+    private val listCardLayout = CardLayout()
+    private var showingReview = false
+
     var onCollapseToggle: ((collapsed: Boolean) -> Unit)? = null
 
     /**
@@ -129,12 +138,18 @@ class SessionSidebarPanel(
 
         add(createIconStrip(), BorderLayout.WEST)
 
-        sessionListPanel =
+        val sessionsCard =
             JPanel(BorderLayout()).apply {
-                background = JBColor.PanelBackground
-                border = MatteBorder(0, 0, 0, 1, JBColor.border())
+                isOpaque = false
                 add(createActiveSessionList(), BorderLayout.NORTH)
                 add(createHistoryList(), BorderLayout.CENTER)
+            }
+        sessionListPanel =
+            JPanel(listCardLayout).apply {
+                background = JBColor.PanelBackground
+                border = MatteBorder(0, 0, 0, 1, JBColor.border())
+                add(sessionsCard, SESSIONS_CARD)
+                add(ReviewSidebarView(project, this@SessionSidebarPanel), REVIEW_CARD)
             }
         add(sessionListPanel, BorderLayout.CENTER)
 
@@ -160,6 +175,11 @@ class SessionSidebarPanel(
                     }
                 },
             )
+
+        // Keep the pending-comment badge on the Review icon up to date.
+        project.messageBus
+            .connect(this)
+            .subscribe(ReviewStore.REVIEW_CHANGED_TOPIC, ReviewStore.ReviewChangeListener { iconStripToolbar?.updateActionsAsync() })
         LOG.info("[AgentCLI] SessionSidebarPanel init END")
     }
 
@@ -196,6 +216,7 @@ class SessionSidebarPanel(
                         }
                     },
                 )
+                add(ReviewToggleAction())
                 val toggle =
                     object : AnAction(
                         "Toggle Sessions Panel",
@@ -530,10 +551,45 @@ class SessionSidebarPanel(
 
     // ── History loading ──
 
+    /** Switches the list area to the review comments (or back to sessions), expanding the sidebar if needed. */
+    fun showReview(show: Boolean) {
+        showingReview = show
+        listCardLayout.show(sessionListPanel, if (show) REVIEW_CARD else SESSIONS_CARD)
+        if (show && isCollapsed) {
+            isCollapsed = false
+            sessionListPanel.isVisible = true
+            onCollapseToggle?.invoke(false)
+            refreshToggleIcon()
+        }
+        iconStripToolbar?.updateActionsAsync()
+    }
+
+    /** Icon-strip toggle for the Review view; the icon carries the pending-comment count. */
+    private inner class ReviewToggleAction :
+        DumbAwareToggleAction("Review Comments", "Show review comments for agent sessions", REVIEW_ICON) {
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+
+        override fun isSelected(e: AnActionEvent): Boolean = showingReview
+
+        override fun setSelected(
+            e: AnActionEvent,
+            state: Boolean,
+        ) = showReview(state)
+
+        override fun update(e: AnActionEvent) {
+            super.update(e)
+            val count = ReviewStore.getInstance(project).pendingComments.size
+            e.presentation.icon = if (count > 0) CountBadgeIcon(REVIEW_ICON, count) else REVIEW_ICON
+        }
+    }
+
     private companion object {
         private val LOG = Logger.getInstance(SessionSidebarPanel::class.java)
         private const val CARD_LOADING = "loading"
         private const val CARD_LIST = "list"
+        private const val SESSIONS_CARD = "sessions"
+        private const val REVIEW_CARD = "review"
+        private val REVIEW_ICON = AllIcons.Toolwindows.ToolWindowMessages
         private const val MIN_LOADING_MS = 500L
     }
 
