@@ -86,7 +86,9 @@ class ReviewCommentInlayRenderer(
         val indent = indentOf(editor, inlay.offset)
         val padding = PADDING.get()
         val chrome = padding * 2 + icon.iconWidth + ICON_GAP.get()
-        val visibleWidth = editor.scrollingModel.visibleArea.width
+        // Before the editor is laid out the visible width is 0; fall back to the maximum until the next resize.
+        val editorWidth = editor.scrollingModel.visibleArea.width
+        val visibleWidth = if (editorWidth > 0) editorWidth else MAX_BOX_WIDTH.get()
         val maxTextWidth = (minOf(visibleWidth, MAX_BOX_WIDTH.get()) - indent - chrome).coerceAtLeast(MIN_TEXT_WIDTH.get())
         val lines = wrap(text, metrics, maxTextWidth)
         val textWidth = lines.maxOfOrNull { metrics.stringWidth(it) } ?: 0

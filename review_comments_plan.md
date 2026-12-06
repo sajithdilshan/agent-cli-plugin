@@ -406,7 +406,7 @@ Each phase compiles, passes `./gradlew test ktlintCheck`, and can be reviewed on
 
 ## 13. Open questions
 
-1. **Shortcuts.** Proposed: Add Agent Comment `Ctrl+Alt+Shift+C` on Windows/Linux and `⌃⌥⇧C` on macOS; Submit has no default shortcut. Both must be checked against the default keymaps for conflicts; if they conflict, they stay unassigned and can be set in Keymap.
+1. **Shortcuts.** Resolved: Add Agent Comment is `Ctrl+Alt+Shift+M` (`⌘⌥⇧M` on macOS), because `Ctrl+Alt+Shift+C` / `⌘⌥⇧C` is Copy Reference in the default keymaps. Submit has no default shortcut.
 2. **Template scope.** The template is application-wide. Should a project be able to override it in the existing project settings page (`AgentCliProjectConfigurable`)? This is easy to add later.
 3. **No open session.** Version 1 disables Send. A later version could offer "Start new <agent> session and send" once the agent's prompt is ready. That needs a reliable "ready" signal, which we don't have today.
 4. **Comment authoring format.** Plain text for v1. Markdown in comments would render as plain text in the inlay but be passed through as-is to the agent.

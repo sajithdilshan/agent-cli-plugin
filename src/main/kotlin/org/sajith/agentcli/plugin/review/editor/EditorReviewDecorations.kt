@@ -22,6 +22,8 @@ import org.sajith.agentcli.plugin.review.ContentHash
 import org.sajith.agentcli.plugin.review.ReviewAnchorResolver
 import org.sajith.agentcli.plugin.review.ReviewStore
 import org.sajith.agentcli.plugin.review.model.ReviewComment
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 
 /**
  * The comment decorations of one editor: a highlight, a gutter icon and an inlay per comment
@@ -81,6 +83,15 @@ internal class EditorReviewDecorations(
             },
             this,
         )
+        // Comment boxes wrap to the editor width, so re-measure them when the editor is resized.
+        val resizeListener =
+            object : ComponentAdapter() {
+                override fun componentResized(e: ComponentEvent) {
+                    shown.values.forEach { it.inlay?.update() }
+                }
+            }
+        editor.component.addComponentListener(resizeListener)
+        Disposer.register(this) { editor.component.removeComponentListener(resizeListener) }
     }
 
     /** Brings the decorations in line with the store. */

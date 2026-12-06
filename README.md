@@ -36,6 +36,7 @@ No Warranty: This software is provided "as is," without warranty of any kind. Us
 * **Open session in code editor** — right-click any active or historical session in the sidebar and pick **Open in Code Editor** to move the session into a regular editor tab. A **Return to plugin view** link at the top of the tab moves it back to the tool window. Each transition is a clean close + resume, so the sidebar's active-sessions list stays in sync regardless of where the session is displayed; closing the editor tab closes the session.
 * **Attention notifications** — when an agent needs your input (permission prompt, idle confirmation, Codex permission request), the session row shows a red dot instead of the green play icon and an IDE balloon pops up (with an OS banner). Opt-in: install the hooks from **Settings → Tools → Agent CLI → Attention Notifications** and they merge idempotently into `~/.claude/settings.json` and `~/.codex/hooks.json` with `.bak` backups; Uninstall cleanly removes them. Windows is supported via a bundled PowerShell script. Agents launched outside the IDE are a no-op — the hook skips the HTTP call entirely.
 * **Clickable file links (Claude Code mod)** — opt-in under **Settings → Tools → Agent CLI → Claude Code Mods**. Adds a link under each Claude Code tool call that touches a file; clicking it opens the file in the IDE at the changed line. Links are limited to the session's working directory and the project, and the file is refreshed from disk before opening.
+* **Review comments** — leave Google-Docs-style comments for the agent on any project file instead of typing feedback into the terminal. Select code or text (or put the caret on a line), right-click → **Add Agent Comment** (`Ctrl+Alt+Shift+M`, `⌘⌥⇧M` on macOS). Comments show as a highlight, a gutter icon and a box under the code, and follow the text when the file changes. The **Review Comments** view in the sidebar lists them by file; **Submit** opens an editable prompt preview, pastes all comments into the session you pick as one prompt, and asks the agent for a one-line summary per comment. Submitted comments are cleared from the editor and kept as history in `<project>/.agent-cli/review/` (git-ignored, capped per project).
 * **High-performance embedded terminal** — xterm.js-based with optional watermark flow control, clickable URL detection, UTF-8 encoding, and a 10,000-line scrollback buffer.
 * **Theme sync** — terminal colors and scrollbars follow the IDE look-and-feel / editor colors and update dynamically when the theme changes.
 * **Settings** — per-agent enable toggles and launch commands, terminal font size, and flow control toggle in **Settings → Tools → Agent CLI**.
@@ -70,6 +71,10 @@ No Warranty: This software is provided "as is," without warranty of any kind. Us
 | **Always open new sessions in code editor** | When enabled, new sessions open as regular editor tabs instead of in the tool window. You can still open individual sessions in the editor on demand via the sidebar's right-click menu regardless of this setting. |
 | **Always resume historical sessions in code editor** | When enabled, double-clicking a session in history resumes it as an editor tab instead of in the tool window. The sidebar's right-click menu then offers **Open in Plugin View** as the override. |
 | **Attention Notifications** | Install / uninstall per-agent hook scripts that notify the IDE when an agent needs attention. |
+| **Review prompt template** | Text sent around review comments. Placeholders: `{{comments}}` (always included; appended if missing), `{{count}}`, `{{files}}`, `{{reviewFile}}`. **Reset to default** restores the built-in template. |
+| **Send review comments without preview** | Skips the Submit dialog when the target session is obvious (one open session, or the one you typed in last). |
+| **Use a review file when comments exceed** | Above this many characters the prompt points the agent at the generated `.agent-cli/review/<id>.md` instead of pasting the comments (default 6000). |
+| **Keep the last N submitted reviews** | Older review files in `.agent-cli/review/` are deleted after each submit (default 50). |
 
 Persistent settings are stored in the application-level component configured in `plugin.xml`.
 
@@ -132,6 +137,7 @@ Platform version is controlled via `gradle.properties` (`platformVersion`); the 
 | `src/main/kotlin/.../terminal/` | JCEF panel, PTY bridge, flow controller, HTML shell, theme JSON |
 | `src/main/kotlin/.../session/` | Session manager, history readers (Claude / Cursor / Codex / Sandbox), command builder, history deleter |
 | `src/main/kotlin/.../editor/` | Virtual file + FileEditor for hosting sessions in editor tabs |
+| `src/main/kotlin/.../review/` | Review comments: models, storage, anchoring, prompt builder, editor decorations, submit flow |
 | `src/main/kotlin/.../notify/` | Attention HTTP endpoint, balloon service, hook installer |
 | `src/main/kotlin/.../settings/` | Persistent settings and configurable UI |
 | `src/main/resources/META-INF/plugin.xml` | Plugin descriptor |

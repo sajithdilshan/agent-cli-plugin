@@ -67,6 +67,16 @@ src/main/kotlin/org/sajith/agentcli/plugin/
 │   ├── AgentCliSessionFileEditor.kt   # FileEditor implementation
 │   ├── AgentCliSessionFileEditorProvider.kt  # Registers the file editor
 │   └── AgentCliSessionFileIconProvider.kt    # Custom icon for editor tabs
+├── review/                       # Review comments for agent sessions (see review_comments_plan.md)
+│   ├── model/ReviewModels.kt     # JSON data classes (pending comments, submitted batches)
+│   ├── storage/                  # ReviewFiles (disk I/O under .agent-cli/review/), ReviewJson (Gson + validation)
+│   ├── ReviewStore.kt            # Project service: in-memory state, debounced saves, REVIEW_CHANGED_TOPIC
+│   ├── ReviewAnchorResolver.kt   # Pure: re-finds a comment by hash / snippet / whitespace-insensitive match
+│   ├── ReviewPromptBuilder.kt    # Pure: labels C1..Cn, template placeholders, review .md
+│   ├── ReviewCommentsFormatter.kt # Pure: compact comments block grouped by file
+│   ├── editor/                   # Editor decorations (highlight, gutter, inlay), popup, file rename listener
+│   ├── actions/                  # Add Agent Comment, Submit Review Comments
+│   └── submit/                   # Submit dialog and ReviewSubmitter flow
 └── notify/                       # Attention notification system
     ├── AgentCliNotifyHandler.kt  # HTTP endpoint (built-in server) receiving hook callbacks
     ├── SessionAttentionService.kt # Fires IDE balloons + OS banners
@@ -111,6 +121,8 @@ The terminal uses JCEF (Chromium Embedded Framework) to host an xterm.js instanc
     * `SESSION_ATTENTION_TOPIC` — attention state changed
     * `RESUME_IN_PLUGIN_TOPIC` — editor→plugin view transition
     * `SETTINGS_CHANGED_TOPIC` — settings updates
+    * `SESSION_FOCUS_TOPIC` — bring a session to the front
+    * `REVIEW_CHANGED_TOPIC` — review comments changed
 
 ### Attention Notifications
 
@@ -118,6 +130,13 @@ The terminal uses JCEF (Chromium Embedded Framework) to host an xterm.js instanc
 * The script POSTs to the IDE's built-in HTTP server at `/agent-cli-plugin/notify`
 * `AgentCliNotifyHandler` receives the POST and triggers IDE balloon + OS notification
 * Hook entries carry a sentinel tag for idempotent install/uninstall
+
+### Review Comments
+
+* Pending comments live in `ReviewStore` (memory) and `<project>/.agent-cli/review/pending.json`; each submit writes `<timestamp>.json` + `<timestamp>.md`
+* Editors only mirror the store; anchoring and hashing run in non-blocking read actions, never on the EDT
+* Prompts are pasted into the session via `EmbeddedAgentTerminal.sendPrompt` (bracketed paste when the agent enabled `?2004h`, flattened to one line otherwise)
+* `SessionTerminalRegistry` finds a session's terminal whether it is in the tool window or an editor tab
 
 ### Editor-Hosted Sessions
 
