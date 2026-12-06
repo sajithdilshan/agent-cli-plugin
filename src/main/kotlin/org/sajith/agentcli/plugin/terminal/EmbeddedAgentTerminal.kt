@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.util.concurrency.AppExecutorUtil
 import org.jetbrains.ide.BuiltInServerManager
 import org.sajith.agentcli.plugin.AgentType
 import org.sajith.agentcli.plugin.mod.ClaudeModInstaller
@@ -16,6 +17,7 @@ import org.sajith.agentcli.plugin.session.AgentCliSession
 import org.sajith.agentcli.plugin.settings.AgentCliSettings
 import java.io.File
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 import javax.swing.JComponent
 import javax.swing.SwingUtilities
 
@@ -36,6 +38,11 @@ class EmbeddedAgentTerminal(
     val cefPanel: CefTerminalPanel
     private val ptyBridge: PtyBridge
     private val flowController: TerminalFlowController
+    private val pasteTracker = BracketedPasteTracker()
+    private val registry = SessionTerminalRegistry.getInstance(project)
+
+    /** True once the agent has turned on bracketed paste, so a multi-line prompt can be pasted safely. */
+    val supportsBracketedPaste: Boolean get() = pasteTracker.isEnabled
 
     val component: JComponent get() = cefPanel.component
 
@@ -51,6 +58,7 @@ class EmbeddedAgentTerminal(
                 onInput = { data ->
                     ptyBridgeRef.write(data)
                     attentionService.clearByPluginSessionId(session.id)
+                    registry.markActive(session.id)
                 },
                 onResize = { cols, rows -> ptyBridgeRef.resize(cols, rows) },
                 onAck = { flowControllerRef.ack() },
@@ -85,7 +93,10 @@ class EmbeddedAgentTerminal(
                 command = shellCommand,
                 workingDirectory = workingDirectory,
                 environment = env,
-                onOutput = { data -> flowControllerRef.write(data) },
+                onOutput = { data ->
+                    pasteTracker.feed(data)
+                    flowControllerRef.write(data)
+                },
                 onExit = { exitCode ->
                     LOG.info("[AgentCLI] Agent process exited with code $exitCode for session ${session.id}")
                     SwingUtilities.invokeLater { onExit(exitCode) }
@@ -93,6 +104,25 @@ class EmbeddedAgentTerminal(
             )
         ptyBridge = ptyBridgeRef
         Disposer.register(parentDisposable, ptyBridge)
+
+        registry.register(session.id, this)
+        Disposer.register(parentDisposable) { registry.unregister(session.id, this) }
+    }
+
+    /**
+     * Types [prompt] into the agent and presses Enter, as if the user had pasted it
+     * (review_comments_plan.md §6.3). Safe to call from any thread; returns immediately.
+     */
+    fun sendPrompt(prompt: String) {
+        val payload = PromptPaste.encode(prompt, bracketedPaste = supportsBracketedPaste)
+        val scheduler = AppExecutorUtil.getAppScheduledExecutorService()
+        scheduler.execute {
+            ptyBridge.write(payload)
+            // Give the agent a moment to finish handling the paste, otherwise some TUIs drop the Enter.
+            scheduler.schedule({ ptyBridge.write(PromptPaste.SUBMIT) }, SUBMIT_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
+        SessionAttentionService.getInstance(project).clearByPluginSessionId(session.id)
+        registry.markActive(session.id)
     }
 
     fun start() {
@@ -179,5 +209,6 @@ class EmbeddedAgentTerminal(
 
     companion object {
         private val LOG = Logger.getInstance(EmbeddedAgentTerminal::class.java)
+        private const val SUBMIT_DELAY_MS = 150L
     }
 }

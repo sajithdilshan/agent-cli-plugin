@@ -26,6 +26,7 @@ class PtyBridge(
     private val pauseLock = ReentrantLock()
     private val resumeCondition = pauseLock.newCondition()
     private val isPaused = AtomicBoolean(false)
+    private val writeLock = Any()
 
     fun start() {
         val builder =
@@ -75,11 +76,14 @@ class PtyBridge(
             }
     }
 
+    /** Thread-safe: keystrokes (CEF thread) and pasted prompts (pooled thread) never interleave. */
     fun write(data: String) {
         try {
             process?.outputStream?.let { os ->
-                os.write(data.toByteArray(StandardCharsets.UTF_8))
-                os.flush()
+                synchronized(writeLock) {
+                    os.write(data.toByteArray(StandardCharsets.UTF_8))
+                    os.flush()
+                }
             }
         } catch (e: Exception) {
             if (!isDisposed.get()) {
