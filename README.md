@@ -111,6 +111,8 @@ This assumes the wrapper preserves the underlying agent's on-disk history layout
 
 Instead of switching back to the terminal to describe what to change, comment directly on the files the agent produced and send everything in one go.
 
+![Review comments](docs/images/review_comments.png)
+
 ### Workflow
 
 1. **Comment.** Select code or text in any project file (or just put the caret on a line), then right-click → **Add Agent Comment** or press `Ctrl+Alt+Shift+M` (`⌘⌥⇧M` on macOS). Type the comment and save with `Ctrl+Enter` (`⌘↩`). The comment appears as a highlight, a gutter icon and a box under the code; click the icon or the box to edit or delete it.
