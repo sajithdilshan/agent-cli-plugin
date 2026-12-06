@@ -76,6 +76,15 @@ class SessionManager(
         project.messageBus.syncPublisher(SESSION_ATTENTION_TOPIC).attentionChanged(session)
     }
 
+    /** Asks the UI hosting [session] (tool window or editor tab) to show and focus it. Call on the EDT. */
+    fun requestFocus(session: AgentCliSession) {
+        project.messageBus.syncPublisher(SESSION_FOCUS_TOPIC).focusRequested(session)
+    }
+
+    fun interface SessionFocusListener {
+        fun focusRequested(session: AgentCliSession)
+    }
+
     fun interface SessionAttentionListener {
         fun attentionChanged(session: AgentCliSession)
     }
@@ -89,6 +98,9 @@ class SessionManager(
     companion object {
         val SESSION_ATTENTION_TOPIC: Topic<SessionAttentionListener> =
             Topic.create("AgentCLI.SessionAttention", SessionAttentionListener::class.java)
+
+        val SESSION_FOCUS_TOPIC: Topic<SessionFocusListener> =
+            Topic.create("AgentCLI.SessionFocus", SessionFocusListener::class.java)
 
         val SESSION_LIFECYCLE_TOPIC: Topic<SessionLifecycleListener> =
             Topic.create("AgentCLI.SessionLifecycle", SessionLifecycleListener::class.java)

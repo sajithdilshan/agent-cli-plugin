@@ -3,6 +3,7 @@ package org.sajith.agentcli.plugin.settings
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.colors.EditorColorsManager
+import com.intellij.openapi.editor.colors.EditorFontType
 import com.intellij.openapi.editor.ex.EditorEx
 import com.intellij.openapi.editor.highlighter.EditorHighlighterFactory
 import com.intellij.openapi.fileTypes.FileTypeManager
@@ -10,6 +11,8 @@ import com.intellij.openapi.options.BoundSearchableConfigurable
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.ui.components.JBTabbedPane
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.bindIntText
 import com.intellij.ui.dsl.builder.bindItem
@@ -17,11 +20,13 @@ import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.builder.rows
 import com.intellij.ui.dsl.builder.selected
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import org.sajith.agentcli.plugin.AgentType
 import org.sajith.agentcli.plugin.mod.ClaudeModInstaller
 import org.sajith.agentcli.plugin.notify.HookInstaller
+import org.sajith.agentcli.plugin.review.ReviewPromptBuilder
 import java.awt.BorderLayout
 import java.awt.Dimension
 import javax.swing.JCheckBox
@@ -308,6 +313,40 @@ class AgentCliSettingsConfigurable :
                             "When enabled, double-clicking a session in history opens it as an editor tab; " +
                                 "the right-click menu then offers \"Open in Plugin View\" instead.",
                         )
+                }
+            }
+            group("Review Comments") {
+                lateinit var templateArea: JBTextArea
+                row {
+                    label("Prompt template:")
+                    link("Reset to default") { templateArea.text = ReviewPromptBuilder.DEFAULT_TEMPLATE }
+                }
+                row {
+                    templateArea =
+                        textArea()
+                            .rows(7)
+                            .align(AlignX.FILL)
+                            .bindText(settings::reviewPromptTemplate)
+                            .applyToComponent { font = EditorColorsManager.getInstance().globalScheme.getFont(EditorFontType.PLAIN) }
+                            .comment(
+                                "Placeholders: {{comments}} (always included), {{count}}, {{files}}, {{reviewFile}}.",
+                            ).component
+                }
+                row {
+                    checkBox("Send review comments without showing the prompt preview")
+                        .bindSelected(settings::reviewSkipPreview)
+                }
+                row("Use a review file when comments exceed:") {
+                    intTextField(500..100_000)
+                        .columns(7)
+                        .bindIntText(settings::reviewInlineMaxChars)
+                    label("characters")
+                }
+                row("Keep the last:") {
+                    intTextField(1..500)
+                        .columns(5)
+                        .bindIntText(settings::reviewHistoryLimit)
+                    label("submitted reviews per project")
                 }
             }
         }

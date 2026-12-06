@@ -7,6 +7,7 @@ import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.util.messages.Topic
 import org.sajith.agentcli.plugin.AgentType
+import org.sajith.agentcli.plugin.review.ReviewPromptBuilder
 
 @Service(Service.Level.APP)
 @State(
@@ -30,6 +31,11 @@ class AgentCliSettings : PersistentStateComponent<AgentCliSettings.State> {
         var alwaysOpenNewSessionInEditor: Boolean = false,
         var alwaysResumeSessionInEditor: Boolean = false,
         var claudeFileLinksModEnabled: Boolean = false,
+        /** Blank means "use the built-in default", so improvements to the default reach existing users. */
+        var reviewPromptTemplate: String = "",
+        var reviewSkipPreview: Boolean = false,
+        var reviewInlineMaxChars: Int = 6000,
+        var reviewHistoryLimit: Int = 50,
     )
 
     private var state = State()
@@ -141,6 +147,34 @@ class AgentCliSettings : PersistentStateComponent<AgentCliSettings.State> {
         get() = state.claudeFileLinksModEnabled
         set(value) {
             state.claudeFileLinksModEnabled = value
+        }
+
+    /** Template for the prompt sent with review comments; see ReviewPromptBuilder for placeholders. */
+    var reviewPromptTemplate: String
+        get() = state.reviewPromptTemplate.ifBlank { ReviewPromptBuilder.DEFAULT_TEMPLATE }
+        set(value) {
+            state.reviewPromptTemplate = if (value.trim() == ReviewPromptBuilder.DEFAULT_TEMPLATE) "" else value
+        }
+
+    /** Send review comments without showing the editable prompt preview. */
+    var reviewSkipPreview: Boolean
+        get() = state.reviewSkipPreview
+        set(value) {
+            state.reviewSkipPreview = value
+        }
+
+    /** Above this many characters, the comments go into the review file instead of the prompt. */
+    var reviewInlineMaxChars: Int
+        get() = state.reviewInlineMaxChars
+        set(value) {
+            state.reviewInlineMaxChars = value
+        }
+
+    /** How many submitted reviews to keep per project. */
+    var reviewHistoryLimit: Int
+        get() = state.reviewHistoryLimit
+        set(value) {
+            state.reviewHistoryLimit = value
         }
 
     fun interface SettingsChangeListener {

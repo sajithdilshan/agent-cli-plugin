@@ -162,6 +162,20 @@ class AgentCliPanel(
                     }
                 },
             )
+
+        // Another component (e.g. submitting review comments) wants a session brought to the front.
+        project.messageBus
+            .connect(parentDisposable)
+            .subscribe(
+                SessionManager.SESSION_FOCUS_TOPIC,
+                SessionManager.SessionFocusListener { session ->
+                    if (session.isEditorHosted) {
+                        switchToSession(session)
+                    } else {
+                        toolWindow.activate { switchToSession(session) }
+                    }
+                },
+            )
     }
 
     private fun openSessionInEditor(session: AgentCliSession) {

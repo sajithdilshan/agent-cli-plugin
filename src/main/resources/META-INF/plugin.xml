@@ -123,5 +123,13 @@
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt shift M"/>
             <add-to-group group-id="EditorPopupMenu" anchor="first"/>
         </action>
+        <action id="AgentCli.SubmitReview"
+                class="org.sajith.agentcli.plugin.review.actions.SubmitReviewAction"
+                text="Submit Review Comments…"
+                description="Send all pending agent comments to an agent session"
+                icon="AllIcons.Vcs.Push">
+            <add-to-group group-id="EditorPopupMenu" anchor="after" relative-to-action="AgentCli.AddReviewComment"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
     </actions>
 </idea-plugin>
