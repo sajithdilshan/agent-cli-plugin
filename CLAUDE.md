@@ -11,7 +11,7 @@
 
 ## Tech Stack
 
-* **Language:** Kotlin (JVM 17)
+* **Language:** Kotlin (Java 17 bytecode, built with JDK 25)
 * **Build:** Gradle with Kotlin DSL (`build.gradle.kts`)
 * **Platform:** IntelliJ Platform SDK (2026.1, builds 261–263.\*)
 * **Terminal:** xterm.js rendered in JCEF (JBCefBrowser)

@@ -49,7 +49,7 @@ No Warranty: This software is provided "as is," without warranty of any kind. Us
     * [Claude Code](https://www.anthropic.com/claude-code) (default command: `claude`)
     * [Cursor](https://www.cursor.com/) (default command: `agent`)
     * [OpenAI Codex CLI](https://github.com/openai/codex) (default command: `codex`)
-* **JDK 17** — used to compile the plugin (see `build.gradle.kts`).
+* **JDK 25** — used to compile the plugin to Java 17 bytecode (see `build.gradle.kts`).
 
 ## Configuration
 
@@ -165,7 +165,7 @@ The plugin writes `.agent-cli/.gitignore` so none of this is committed. Only the
 
 ### Prerequisites
 
-* JDK **17**
+* JDK **25** (the plugin is compiled to Java 17 bytecode)
 * Gradle (wrapper included: `./gradlew`)
 
 ### Common Gradle tasks
