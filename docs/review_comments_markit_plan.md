@@ -312,7 +312,30 @@ A self-contained extension added to `createMarkitEditor`'s extension list:
 - **Highlight.** `Decoration.mark` with class `cm-review-highlight` over `[from, to)`; skipped for orphaned comments.
 - **Margin marker.** `Decoration.line` with class `cm-review-line` on the first line; CSS draws a small comment icon in the left margin (Markit has no gutter), with a warning variant for orphaned comments.
 - **Comment box.** `Decoration.widget({ block: true, side: 1 })` at the end of the comment's last line: a rounded box with the comment text, styled from the theme CSS so it fits light and dark themes. Block widgets must come from a `StateField`, which is why the state lives there.
-- **Replaced blocks.** How comments behave on tables, diagrams, images and other content that live preview swaps for widgets is decided by the investigation in §5.5, before this extension is built. The rules there take precedence over the bullets above.
+- **Replaced blocks.** See "Rendered content rules" below (result of §5.5); they take precedence over the bullets above.
+
+#### Rendered content rules (phase 6, prototyped in a temporary `index-tmp.html`)
+
+| Construct | Selecting | Highlight | Margin marker | Comment box |
+|---|---|---|---|---|
+| Plain text, headings, lists, quotes, inline code | Normal CodeMirror selection; offsets are source offsets. | `cm-review-highlight` mark (soft accent background, underline). | On the comment's first line. | Below the comment's last line. |
+| Hidden syntax (`**`, `#`, links, list markers, checkboxes) | Kept exactly as selected, even if it starts or ends inside hidden markup (same as the code editor). | Mark over the source range; hidden characters simply aren't painted. | First line. | Last line. |
+| Tables (rendered) | Not selectable as rendered: a click reveals the source (existing `TableWidget` behaviour), then the user selects source text. Dragging across a rendered table selects its whole source. | `TableWidget` gets the overlapping comments and tints the cells they touch (`lm-review-cell`); the table gets an outline. | Drawn on an unclipped outer block around the table (the scrolling wrapper would clip it). | Below the whole table. |
+| Tables (revealed) | Source text, as normal. | Mark on the source. | On the commented row's line. | Still below the whole table, so it doesn't jump when the table reveals or collapses. |
+| Mermaid diagrams | Same as tables: a click reveals the source to select in. | Rendered: the diagram block is outlined. Revealed: mark on the source. | Rendered: on the diagram block. Revealed: on the commented line. | Below the whole code fence, after the live diagram preview (`side: 2`). |
+| Code fences, front matter | Source text (they render as text). | Mark. | First commented line. | Below the whole block, never inside it. |
+| Images (rendered) | A click reveals the source; select `![alt](src)` there. | The picture is outlined (`lm-commented img`). | Line marker only (no second marker on the image). | Below the line. |
+
+Mechanics:
+
+- Widgets learn about comments through `commentsOverlapping(state, from, to)` exported by `reviewComments.js`; `tables.js`, `mermaid.js` and `livePreview.js` (images) include the overlapping ids in their widgets' `eq` and rebuild when `review:comments` arrives.
+- Box position is computed by `boxPosition(state, comment)`: the end of the comment's last line (a whole-line selection ending at the next line start counts as the previous line), moved to the end of an enclosing `Table`, `FencedCode` or `Frontmatter` node.
+- Margin-marker clicks are caught in a capture-phase `mousedown` on the editor (left of the line or widget box), before the widgets' own handlers reveal the source.
+- **Reveal while a popup is open:** opening a popup moves focus out of the page, which collapses all revealed syntax and shifts the layout under the popup (§5.5 Q4, confirmed in the prototype). Fix: a `revealHold` flag in `reveal.js` that makes `revealContext` treat the editor as focused. The integration sends `review:hold {hold: true}` right before it opens a popup (Add via `ReviewTarget.popupLocation`, Edit via `review:open`); the page clears it when the editor regains focus (IntelliJ returns focus to the browser when the popup closes) or on the next mousedown. No Agent CLI API change needed.
+- Decoration order: the review `StateField` composes with live preview, tables and mermaid without duplicated block widgets (checked in the prototype); the box uses `side: 2` so it comes after mermaid's live preview widget (`side: 1`) at the same position.
+- Selection reports are debounced (100 ms) and flushed immediately before `review:contextmenu`.
+
+New page message: `review:hold` (IDE → page, `{hold}`), added to §5.4.1.
 - **Clicks.** Clicking the box or marker posts `review:open` with the comment id and the click position.
 - **Right-click.** When review is enabled, a `contextmenu` DOM handler posts `review:contextmenu` with the position and prevents Chromium's default menu.
 - **Selection.** An `updateListener` posts `review:selection` `{from, to, x, y}` (debounced) where `x, y` come from `coordsAtPos(to)`.
@@ -328,6 +351,7 @@ All carried by the generic channel from §5.2, JSON payloads:
 |---|---|---|---|
 | IDE → page | `review:enabled` | `{}` | Integration attached (Agent CLI ≥ 1.4.0, file commentable). |
 | IDE → page | `review:comments` | `[{id, text, from, to, orphaned}]` | On attach and whenever the tracker changes. Sent after any pending IDE → page text sync. |
+| IDE → page | `review:hold` | `{hold}` | Right before the integration opens a popup; the page clears it itself when it regains focus. |
 | page → IDE | `review:selection` | `{from, to, x, y}` | Selection changed (debounced 100 ms); `x, y` from `coordsAtPos(to)`. |
 | page → IDE | `review:open` | `{id, x, y}` | Click on a comment box or marker. |
 | page → IDE | `review:contextmenu` | `{x, y}` | Right-click while review is enabled. |
