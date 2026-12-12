@@ -15,6 +15,7 @@ import org.sajith.agentcli.plugin.api.ReviewTarget
 import org.sajith.agentcli.plugin.review.ReviewCommentEditing
 import org.sajith.agentcli.plugin.review.ReviewPaths
 import org.sajith.agentcli.plugin.review.ReviewStore
+import org.sajith.agentcli.plugin.review.editor.EditorPopupFollower
 import org.sajith.agentcli.plugin.review.editor.ReviewCommentPopup
 
 /**
@@ -72,7 +73,8 @@ class AddReviewCommentAction : DumbAwareAction() {
             return
         }
         val endLine = editor.document.getLineNumber(end)
-        ReviewCommentEditing.add(project, path, editor.document, start, end, ReviewCommentPopup.belowLine(editor, endLine))
+        val popup = ReviewCommentEditing.add(project, path, editor.document, start, end, ReviewCommentPopup.belowLine(editor, endLine))
+        EditorPopupFollower.follow(editor, popup, end)
     }
 
     /** Selection offsets, or the caret line without its line break. */
@@ -93,7 +95,10 @@ class AddReviewCommentAction : DumbAwareAction() {
         val location =
             target.popupLocation(selection.startOffset, selection.endOffset)
                 ?: JBPopupFactory.getInstance().guessBestPopupLocation(e.dataContext)
-        AgentReviewApi.getInstance(project).showAddCommentPopup(target.file, selection.startOffset, selection.endOffset, location)
+        val popup =
+            AgentReviewApi.getInstance(project).showAddCommentPopup(target.file, selection.startOffset, selection.endOffset, location)
+                ?: return
+        target.popupOpened(popup, selection.startOffset, selection.endOffset)
     }
 
     internal companion object {

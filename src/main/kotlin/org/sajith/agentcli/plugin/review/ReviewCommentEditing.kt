@@ -7,6 +7,7 @@ import com.intellij.openapi.ui.popup.Balloon
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.awt.RelativePoint
 import org.sajith.agentcli.plugin.review.editor.ReviewCommentPopup
+import org.sajith.agentcli.plugin.review.editor.ShownReviewPopup
 import org.sajith.agentcli.plugin.review.editor.reviewRangeOf
 import org.sajith.agentcli.plugin.review.model.ReviewComment
 import java.time.Instant
@@ -47,10 +48,10 @@ internal object ReviewCommentEditing {
         startOffset: Int,
         endOffset: Int,
         location: RelativePoint,
-    ) {
+    ): ShownReviewPopup {
         val snippet = document.immutableCharSequence.subSequence(startOffset, endOffset).toString()
         val range = document.reviewRangeOf(startOffset, endOffset)
-        ReviewCommentPopup.show(location, initialText = "", onSave = { text ->
+        return ReviewCommentPopup.show(location, initialText = "", onSave = { text ->
             val now = Instant.now().toString()
             // contentHash is filled in by the document's tracker once it has anchored the comment.
             val comment = ReviewComment(UUID.randomUUID().toString(), path, range, snippet, null, text, now, now)
@@ -58,20 +59,31 @@ internal object ReviewCommentEditing {
         })
     }
 
-    /** Opens the Edit popup (Save / Cancel / Delete) for a pending comment; no-op if it's gone. */
+    /**
+     * Opens the Edit popup (Save / Cancel / Delete) for a pending comment; no-op if it's gone. The
+     * popup closes by itself if the comment is deleted or submitted elsewhere while it is open
+     * (e.g. from the Review view), so Save can't silently write to a comment that no longer exists.
+     */
     fun edit(
         project: Project,
         commentId: String,
         location: RelativePoint,
-    ) {
+    ): ShownReviewPopup? {
         val store = ReviewStore.getInstance(project)
-        val comment = store.find(commentId) ?: return
-        ReviewCommentPopup.show(
-            location,
-            initialText = comment.text,
-            onSave = { text -> store.update(comment.copy(text = text, updatedAt = Instant.now().toString())) },
-            onDelete = { store.remove(commentId) },
+        val comment = store.find(commentId) ?: return null
+        val popup =
+            ReviewCommentPopup.show(
+                location,
+                initialText = comment.text,
+                onSave = { text -> store.update(comment.copy(text = text, updatedAt = Instant.now().toString())) },
+                onDelete = { store.remove(commentId) },
+            )
+        // The connection lives as long as the popup (popups are disposed when they close).
+        project.messageBus.connect(popup.popup).subscribe(
+            ReviewStore.REVIEW_CHANGED_TOPIC,
+            ReviewStore.ReviewChangeListener { if (store.find(commentId) == null) popup.popup.cancel() },
         )
+        return popup
     }
 
     /** Shows [message] as an error balloon at [location], for views that aren't code editors. */

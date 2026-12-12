@@ -48,8 +48,9 @@ class ReviewEditorDecorator(
     ) {
         val comment = store.find(commentId) ?: return
         val line = decorations[editor]?.endLineOf(commentId) ?: (comment.range.endLine - 1)
-        val location = ReviewCommentPopup.belowLine(editor, line.coerceIn(0, maxOf(0, editor.document.lineCount - 1)))
-        ReviewCommentEditing.edit(project, commentId, location)
+        val anchorLine = line.coerceIn(0, maxOf(0, editor.document.lineCount - 1))
+        val popup = ReviewCommentEditing.edit(project, commentId, ReviewCommentPopup.belowLine(editor, anchorLine)) ?: return
+        EditorPopupFollower.follow(editor, popup, editor.document.getLineStartOffset(anchorLine))
     }
 
     override fun dispose() {

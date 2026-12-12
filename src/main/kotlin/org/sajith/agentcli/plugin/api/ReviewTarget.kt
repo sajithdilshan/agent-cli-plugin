@@ -27,6 +27,18 @@ interface ReviewTarget {
         startOffset: Int,
         endOffset: Int,
     ): RelativePoint?
+
+    /**
+     * Called after the Add Agent Comment action opened [popup] for [startOffset, endOffset), so the
+     * editor can keep it next to the text while scrolling (and save-and-close it when the text
+     * scrolls out of view). Does nothing by default.
+     */
+    fun popupOpened(
+        popup: AgentReviewPopup,
+        startOffset: Int,
+        endOffset: Int,
+    ) {
+    }
 }
 
 /** Data keys of the public API. */

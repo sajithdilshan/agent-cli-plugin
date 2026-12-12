@@ -28,14 +28,15 @@ import javax.swing.JPanel
  * It only needs a screen location, so any view can open it: the code editor uses [belowLine],
  * other editors (e.g. Markit) pass a point next to the commented text.
  */
-object ReviewCommentPopup {
+internal object ReviewCommentPopup {
+    /** Shows the popup and returns a handle to move or save-and-close it; the popup is disposed when it closes. */
     fun show(
         /** Where the popup's top-left corner goes. */
         location: RelativePoint,
         initialText: String,
         onSave: (String) -> Unit,
         onDelete: (() -> Unit)? = null,
-    ) {
+    ): ShownReviewPopup {
         val textArea =
             JBTextArea(initialText, 5, 50).apply {
                 lineWrap = true
@@ -106,6 +107,7 @@ object ReviewCommentPopup {
                 .createPopup()
 
         popup.show(location)
+        return ShownReviewPopup(popup) { if (textArea.text.isBlank()) popup.cancel() else save() }
     }
 
     /** The popup location just below the 0-based [line] of a code editor, slightly indented. */

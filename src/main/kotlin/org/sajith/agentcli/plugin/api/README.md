@@ -16,6 +16,7 @@ This package is the only part of Agent CLI that other plugins may compile agains
 | `AgentReviewApi` | Project service. `isCommentable(file)`, `track(document, disposable, onChange)`, `showAddCommentPopup(file, start, end, location)`, `showEditCommentPopup(id, location)`. EDT only. |
 | `TrackedReviewComments` | Returned by `track`: the document's current `comments`, ordered by position. |
 | `AgentReviewComment` | `id`, `text`, `startOffset`, `endOffset` (0-based, end exclusive), `orphaned`. |
+| `AgentReviewPopup` | An open Add / Edit popup: `moveTo(location)`, `saveAndClose()`, `whenClosed(listener)`, `isOpen`. Returned by the `show…Popup` methods and passed to `ReviewTarget.popupOpened`. |
 | `ReviewTarget` | Implemented by non-text file editors so the **Add Agent Comment** action (`AgentCli.AddReviewComment`) can comment on their selection. |
 | `AgentReviewDataKeys.REVIEW_TARGET` | Data key under which a file editor provides its `ReviewTarget`. |
 
@@ -25,5 +26,6 @@ This package is the only part of Agent CLI that other plugins may compile agains
 2. Call `track(document, editorDisposable) { redraw() }` and draw `comments` whenever `onChange` fires. Offsets refer to the Document, so make sure the view and the Document agree before using them.
 3. Provide a `ReviewTarget` through the editor component's `UiDataProvider`, so the action and its shortcut work in the editor.
 4. On a click on a drawn comment, call `showEditCommentPopup(id, location)`.
+5. Keep open popups next to their text while the view scrolls (`AgentReviewPopup.moveTo`), and call `saveAndClose()` when the text scrolls out of view, as the code editor does.
 
 Agent CLI stores, anchors and submits the comments; the caller only draws them and reports selections.

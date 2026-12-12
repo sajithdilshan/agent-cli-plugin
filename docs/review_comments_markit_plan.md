@@ -214,6 +214,7 @@ object AgentReviewDataKeys {
 
 - `ReviewCommentPopup.show` takes a `RelativePoint` instead of an `Editor` + line. The code-editor path computes the point as it does today (`ReviewCommentPopup.belowLine`).
 - *Implemented:* `REVIEW_TARGET` wins over `EDITOR` when both are present. Go to Comment keeps a line/column `OpenFileDescriptor` (the tracker keeps the stored range current; no document loading on the EDT), so Markit's `navigateTo` must accept line/column descriptors. Edit Comment… with a non-text editor selected opens the popup centred on that editor.
+- **Popups follow their text** (decided after the phase 6 prototype review). The Add / Edit popup moves with the commented text while the view scrolls, in both editors; when the text scrolls out of view the popup is saved (if anything was typed) and closed. Code editor: `EditorPopupFollower` (visible-area listener, anchor kept in a `RangeMarker`). Other editors: the API's `show…Popup` methods return an `AgentReviewPopup` (`moveTo`, `saveAndClose`, `whenClosed`, `isOpen`), and `ReviewTarget.popupOpened(popup, start, end)` hands the action's popup to the editor. An Edit popup also closes by itself when its comment is deleted or submitted elsewhere.
 - **Go to Comment** in the Review view (`toolwindow/review/ReviewNodeActions.navigate`) changes from `openTextEditor(OpenFileDescriptor(project, file, line, column))` to `FileEditorManager.openEditor(OpenFileDescriptor(project, file, offset), true)`, where `offset` comes from the tracker if the file is open, else from the stored range via `LineIndex`. `openTextEditor` always picks the code editor; `openEditor` lets the selected editor (Markit, when it's the active tab) handle navigation. Markit's editor implements `NavigatableFileEditor` (§5.6). **Edit Comment…** from the sidebar keeps using the code editor when one is returned, and otherwise opens the popup through the API path.
 
 ### 4.5 Tests
@@ -352,6 +353,8 @@ All carried by the generic channel from §5.2, JSON payloads:
 | IDE → page | `review:enabled` | `{}` | Integration attached (Agent CLI ≥ 1.4.0, file commentable). |
 | IDE → page | `review:comments` | `[{id, text, from, to, orphaned}]` | On attach and whenever the tracker changes. Sent after any pending IDE → page text sync. |
 | IDE → page | `review:hold` | `{hold}` | Right before the integration opens a popup; the page clears it itself when it regains focus. |
+| IDE → page | `review:follow` | `{offset}` or `{offset: null}` | A popup opened for text ending at `offset` / it closed. |
+| page → IDE | `review:anchor` | `{x, y, visible}` | While following: once per frame on scroll or layout change; `x, y` from `coordsAtPos(offset)`. The integration keeps the popup's initial offset from that point, or calls `saveAndClose()` when `visible` is false. |
 | page → IDE | `review:selection` | `{from, to, x, y}` | Selection changed (debounced 100 ms); `x, y` from `coordsAtPos(to)`. |
 | page → IDE | `review:open` | `{id, x, y}` | Click on a comment box or marker. |
 | page → IDE | `review:contextmenu` | `{x, y}` | Right-click while review is enabled. |

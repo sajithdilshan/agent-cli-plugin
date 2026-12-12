@@ -50,38 +50,40 @@ class AgentReviewApi(
     /**
      * Opens the "Add Agent Comment" popup for [startOffset, endOffset) of [file]'s Document at
      * [location]. Shows an error instead if the file isn't commentable, the range is invalid, or it
-     * covers more than 20,000 characters.
+     * covers more than 20,000 characters (and returns null). The returned popup can be moved to
+     * follow the text while the view scrolls; see [AgentReviewPopup].
      */
     fun showAddCommentPopup(
         file: VirtualFile,
         startOffset: Int,
         endOffset: Int,
         location: RelativePoint,
-    ) {
+    ): AgentReviewPopup? {
         val path = ReviewPaths.relativePath(project, file)
         val document = FileDocumentManager.getInstance().getDocument(file)
         if (path == null || document == null || !isCommentable(file)) {
             ReviewCommentEditing.showError("This file can't be commented on.", location)
-            return
+            return null
         }
         if (!ReviewCommentEditing.isValidRange(startOffset, endOffset, document.textLength)) {
             LOG.warn("[AgentCLI] Ignoring comment request with invalid range [$startOffset, $endOffset) for ${file.name}")
-            return
+            return null
         }
         if (ReviewCommentEditing.isTooLarge(startOffset, endOffset)) {
             ReviewCommentEditing.showError(ReviewCommentEditing.tooLargeMessage, location)
-            return
+            return null
         }
-        ReviewCommentEditing.add(project, path, document, startOffset, endOffset, location)
+        return ReviewCommentEditing.add(project, path, document, startOffset, endOffset, location)
     }
 
-    /** Opens the edit popup (Save / Cancel / Delete) for a pending comment at [location]; no-op if it's gone. */
+    /**
+     * Opens the edit popup (Save / Cancel / Delete) for a pending comment at [location]; returns null
+     * if the comment is gone. The popup closes by itself if the comment is deleted elsewhere.
+     */
     fun showEditCommentPopup(
         commentId: String,
         location: RelativePoint,
-    ) {
-        ReviewCommentEditing.edit(project, commentId, location)
-    }
+    ): AgentReviewPopup? = ReviewCommentEditing.edit(project, commentId, location)
 
     companion object {
         private val LOG = Logger.getInstance(AgentReviewApi::class.java)
