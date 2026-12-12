@@ -279,7 +279,7 @@ interface MarkitEditorHandle {
 }
 ```
 
-- Extension point `org.sajith.markdown.plugin.editorExtension`, implementations instantiated once per opened Markit editor.
+- Extension point `org.sajith.markdown.plugin.editorExtension`. *Implemented:* one instance serves all editors (the platform default); `attach(handle, disposable)` is called once per opened Markit editor and everything is tied to that disposable.
 - One generic JCEF query (`hostMessageQuery`) carries all page → IDE messages as `{type, payload}`; one JS entry point (`onHostMessage`) handles IDE → page. Existing queries stay as they are.
 - `MarkdownFileEditor`'s wrapper panel implements `UiDataProvider` and forwards to registered providers.
 - `flushPendingEdits()`: if `writeAlarm` has a pending request, cancel it and run the write immediately (same code path, so `isUpdatingFromJs` is honoured). The page's latest text is already known on the JVM side (it arrives with every `contentChanged` message), so no round trip to the page is needed.
@@ -328,7 +328,6 @@ All carried by the generic channel from §5.2, JSON payloads:
 |---|---|---|---|
 | IDE → page | `review:enabled` | `{}` | Integration attached (Agent CLI ≥ 1.4.0, file commentable). |
 | IDE → page | `review:comments` | `[{id, text, from, to, orphaned}]` | On attach and whenever the tracker changes. Sent after any pending IDE → page text sync. |
-| IDE → page | `review:reveal` | `{offset}` | `navigateTo` (§5.6). |
 | page → IDE | `review:selection` | `{from, to, x, y}` | Selection changed (debounced 100 ms); `x, y` from `coordsAtPos(to)`. |
 | page → IDE | `review:open` | `{id, x, y}` | Click on a comment box or marker. |
 | page → IDE | `review:contextmenu` | `{x, y}` | Right-click while review is enabled. |
@@ -361,7 +360,7 @@ Output: a short "Rendered content rules" subsection replacing the "Replaced bloc
 
 ### 5.6 Navigation
 
-`MarkdownFileEditor` implements `NavigatableFileEditor`: `canNavigateTo` / `navigateTo` accept an `OpenFileDescriptor`, and `navigateTo` posts `review:reveal` `{offset}` and the page scrolls the position into view and places the caret there. This makes **Go to Comment** from the Review sidebar, and any other navigation to a markdown file, land in the right place in the rendered view.
+`MarkdownFileEditor` implements `NavigatableFileEditor`: `canNavigateTo` / `navigateTo` accept an `OpenFileDescriptor`, and `navigateTo` resolves the descriptor's offset (or line and column, as Go to Comment sends) and calls the page's `revealOffset(offset)` directly (general navigation, not a review message), which places the caret and scrolls it into view. This makes **Go to Comment** from the Review sidebar, and any other navigation to a markdown file, land in the right place in the rendered view.
 
 ## 6. Flows
 
