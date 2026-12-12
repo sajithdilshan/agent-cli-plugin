@@ -88,6 +88,13 @@ class ReviewStore(
 
     fun remove(id: String) = updatePending { list -> list.filterNot { it.id == id } }
 
+    /** Removes several comments with a single notification (e.g. a multi-selection in the Review view). */
+    fun removeAll(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val toRemove = ids.toSet()
+        updatePending { list -> list.filterNot { it.id in toRemove } }
+    }
+
     fun removeAll() = updatePending { emptyList() }
 
     /**

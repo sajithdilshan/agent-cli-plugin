@@ -47,8 +47,12 @@ internal object ReviewCommentPopup {
             }
         lateinit var popup: JBPopup
 
-        /** True when the user asked to throw the text away (Cancel, Esc, Delete). */
-        var discard = false
+        /**
+         * True once the popup's outcome is decided: saved (Save, ⌘↩) or thrown away (Cancel, Esc,
+         * Delete). The cancel callback below runs for every close, including closeOk, so without
+         * this flag a saved comment would be saved a second time.
+         */
+        var handled = false
 
         /** What would be saved: the trimmed text, or null if it's empty or unchanged. */
         fun changedText(): String? = textArea.text.trim().takeIf { it.isNotEmpty() && it != initialText.trim() }
@@ -56,12 +60,13 @@ internal object ReviewCommentPopup {
         fun save() {
             val text = textArea.text.trim()
             if (text.isEmpty()) return
+            handled = true
             popup.closeOk(null)
             onSave(text)
         }
 
         fun discardAndClose() {
-            discard = true
+            handled = true
             popup.cancel()
         }
 
@@ -126,7 +131,7 @@ internal object ReviewCommentPopup {
                 .setCancelKeyEnabled(false)
                 // Any other way of closing (click outside, focus moved elsewhere) keeps the typed text.
                 .setCancelCallback {
-                    if (!discard) changedText()?.let(onSave)
+                    if (!handled) changedText()?.let(onSave)
                     true
                 }.createPopup()
 

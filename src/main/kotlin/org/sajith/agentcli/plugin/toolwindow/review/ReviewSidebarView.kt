@@ -42,7 +42,7 @@ class ReviewSidebarView(
     private val store = ReviewStore.getInstance(project)
     private val treeModel = DefaultTreeModel(DefaultMutableTreeNode())
     private val tree = Tree(treeModel)
-    private val actions = ReviewNodeActions(project, ::selectedNode)
+    private val actions = ReviewNodeActions(project, ::selectedNodes)
 
     init {
         background = JBColor.PanelBackground
@@ -135,7 +135,8 @@ class ReviewSidebarView(
             .forEach { tree.expandPath(TreePath(it.path)) }
     }
 
-    private fun selectedNode(): ReviewNode? = (tree.selectionPath?.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? ReviewNode
+    private fun selectedNodes(): List<ReviewNode> =
+        tree.selectionPaths.orEmpty().mapNotNull { (it.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? ReviewNode }
 
     /** The header's "⋯" menu. */
     private inner class MoreActions :

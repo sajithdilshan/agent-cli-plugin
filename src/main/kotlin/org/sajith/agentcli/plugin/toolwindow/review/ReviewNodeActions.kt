@@ -25,11 +25,18 @@ import java.time.Instant
 import java.util.UUID
 import javax.swing.Icon
 
-/** What the Review tree can do with the selected row: navigate, edit, delete, re-add from history. */
+/**
+ * What the Review tree can do with the selected rows: navigate, edit, delete, re-add from history.
+ * With one row selected the menu offers the actions for that row; with several, only deleting the
+ * selected pending comments.
+ */
 internal class ReviewNodeActions(
     private val project: Project,
-    private val selectedNode: () -> ReviewNode?,
+    private val selectedNodes: () -> List<ReviewNode>,
 ) {
+    /** The selected row when exactly one is selected. */
+    private fun selectedNode(): ReviewNode? = selectedNodes().singleOrNull()
+
     private val store = ReviewStore.getInstance(project)
 
     /** Double-click / Enter: go to the comment, or open the review file of a batch. */
@@ -42,6 +49,12 @@ internal class ReviewNodeActions(
         }
     }
 
+    internal companion object {
+        /** Ids of the pending comments among [nodes]; other rows (files, batches, sent comments) are ignored. */
+        fun pendingCommentIds(nodes: List<ReviewNode>): List<String> =
+            nodes.filterIsInstance<ReviewNode.PendingComment>().map { it.comment.id }.distinct()
+    }
+
     fun contextMenu(): ActionGroup =
         DefaultActionGroup().apply {
             add(
@@ -52,6 +65,7 @@ internal class ReviewNodeActions(
             )
             add(action<ReviewNode.PendingComment>("Edit Comment…", AllIcons.Actions.Edit) { edit(it.comment) })
             add(action<ReviewNode.PendingComment>("Delete Comment", AllIcons.General.Remove) { store.remove(it.comment.id) })
+            add(DeleteSelectedComments())
             add(action<ReviewNode.Batch>("Open Review File", AllIcons.FileTypes.Text) { openReviewFile(it.batch.id) })
             add(action<ReviewNode.Batch>("Delete Review", AllIcons.General.Remove) { deleteBatch(it) })
             add(
@@ -126,7 +140,24 @@ internal class ReviewNodeActions(
         store.add(ReviewComment(UUID.randomUUID().toString(), sent.file, sent.range, sent.snippet, null, sent.text, now, now))
     }
 
-    /** A context-menu action that is only visible for rows of type [T]. */
+    /** Shown only for a multi-selection: deletes every selected pending comment at once. */
+    private inner class DeleteSelectedComments : DumbAwareAction("Delete Comments", null, AllIcons.General.Remove) {
+        override fun getActionUpdateThread() = ActionUpdateThread.EDT
+
+        override fun update(e: AnActionEvent) {
+            val nodes = selectedNodes()
+            val count = pendingCommentIds(nodes).size
+            e.presentation.isVisible = nodes.size > 1
+            e.presentation.isEnabled = count > 0
+            e.presentation.text = if (count == 1) "Delete Comment" else "Delete $count Comments"
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            store.removeAll(pendingCommentIds(selectedNodes()))
+        }
+    }
+
+    /** A context-menu action that is only visible when exactly one row of type [T] is selected. */
     private inline fun <reified T : ReviewNode> action(
         text: String,
         icon: Icon,
