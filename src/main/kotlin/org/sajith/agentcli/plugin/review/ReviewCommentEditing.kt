@@ -81,7 +81,8 @@ internal object ReviewCommentEditing {
         // The connection lives as long as the popup (popups are disposed when they close).
         project.messageBus.connect(popup.popup).subscribe(
             ReviewStore.REVIEW_CHANGED_TOPIC,
-            ReviewStore.ReviewChangeListener { if (store.find(commentId) == null) popup.popup.cancel() },
+            // Closing this way must not save: the comment is gone.
+            ReviewStore.ReviewChangeListener { if (store.find(commentId) == null) popup.discardAndClose() },
         )
         return popup
     }

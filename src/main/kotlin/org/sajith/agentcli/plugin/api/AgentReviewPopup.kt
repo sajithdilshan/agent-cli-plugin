@@ -15,8 +15,8 @@ interface AgentReviewPopup {
     fun moveTo(location: RelativePoint)
 
     /**
-     * Saves what was typed and closes the popup, as if Save were pressed; just closes it if nothing
-     * was typed. Used when the commented text scrolls out of view.
+     * Saves what was typed and closes the popup, as if Save were pressed; just closes it if the text
+     * is empty or unchanged. Used when the commented text scrolls out of view.
      */
     fun saveAndClose()
 

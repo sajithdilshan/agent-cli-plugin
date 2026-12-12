@@ -23,7 +23,8 @@ import javax.swing.JPanel
 
 /**
  * Small popup for writing or editing a comment: a text area plus Save / Cancel (and Delete when
- * editing). Ctrl+Enter (⌘↩ on macOS) saves, Esc cancels.
+ * editing). Ctrl+Enter (⌘↩ on macOS) saves; Esc and Cancel discard. Like any popup it closes when
+ * the user clicks outside it, and then keeps what was typed (saved, as if Save were pressed).
  *
  * It only needs a screen location, so any view can open it: the code editor uses [belowLine],
  * other editors (e.g. Markit) pass a point next to the commented text.
@@ -46,6 +47,12 @@ internal object ReviewCommentPopup {
             }
         lateinit var popup: JBPopup
 
+        /** True when the user asked to throw the text away (Cancel, Esc, Delete). */
+        var discard = false
+
+        /** What would be saved: the trimmed text, or null if it's empty or unchanged. */
+        fun changedText(): String? = textArea.text.trim().takeIf { it.isNotEmpty() && it != initialText.trim() }
+
         fun save() {
             val text = textArea.text.trim()
             if (text.isEmpty()) return
@@ -53,15 +60,20 @@ internal object ReviewCommentPopup {
             onSave(text)
         }
 
+        fun discardAndClose() {
+            discard = true
+            popup.cancel()
+        }
+
         val saveButton = JButton("Save").apply { addActionListener { save() } }
-        val cancelButton = JButton("Cancel").apply { addActionListener { popup.cancel() } }
+        val cancelButton = JButton("Cancel").apply { addActionListener { discardAndClose() } }
         val buttons =
             JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(4), 0)).apply {
                 if (onDelete != null) {
                     add(
                         JButton("Delete").apply {
                             addActionListener {
-                                popup.cancel()
+                                discardAndClose()
                                 onDelete()
                             }
                         },
@@ -94,6 +106,13 @@ internal object ReviewCommentPopup {
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
         }.registerCustomShortcutSet(CommonShortcuts.getCtrlEnter(), textArea)
 
+        // Esc is handled here rather than by the popup, so it can be told apart from a click outside.
+        object : DumbAwareAction() {
+            override fun actionPerformed(e: AnActionEvent) = discardAndClose()
+
+            override fun getActionUpdateThread() = ActionUpdateThread.EDT
+        }.registerCustomShortcutSet(CommonShortcuts.ESCAPE, textArea)
+
         popup =
             JBPopupFactory
                 .getInstance()
@@ -103,11 +122,20 @@ internal object ReviewCommentPopup {
                 .setFocusable(true)
                 .setResizable(true)
                 .setMovable(true)
-                .setCancelOnClickOutside(false)
-                .createPopup()
+                .setCancelOnClickOutside(true)
+                .setCancelKeyEnabled(false)
+                // Any other way of closing (click outside, focus moved elsewhere) keeps the typed text.
+                .setCancelCallback {
+                    if (!discard) changedText()?.let(onSave)
+                    true
+                }.createPopup()
 
         popup.show(location)
-        return ShownReviewPopup(popup) { if (textArea.text.isBlank()) popup.cancel() else save() }
+        return ShownReviewPopup(
+            popup,
+            saveOrClose = { if (changedText() == null) discardAndClose() else save() },
+            discard = ::discardAndClose,
+        )
     }
 
     /** The popup location just below the 0-based [line] of a code editor, slightly indented. */
