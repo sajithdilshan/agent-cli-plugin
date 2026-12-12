@@ -9,7 +9,7 @@ This plan is meant to be implemented in a fresh session. Everything needed is in
 | Plugin | Path | Plugin id | Current version | Role here |
 |---|---|---|---|---|
 | Agent CLI | `~/code/agent-cli-plugin` | `org.sajith.agentcli.plugin` | 1.3.0 (released) | Owns review comments; gains a public API (1.4.0). |
-| Markit Editor | `~/code/markdown-plugin` | `org.sajith.markdown.plugin` | 1.1.0 | Typora-style markdown editor; gains review comment UI via that API. |
+| Markit Editor | `~/code/markdown-plugin` | `org.sajith.markdown.plugin` | 1.2.0 | Typora-style markdown editor; gains review comment UI via that API. |
 
 Both target IntelliJ Platform 2026.1, builds 261–263.*, Kotlin, JVM 17, Gradle Kotlin DSL. Both are developed on `main` directly (no feature branches).
 
@@ -120,7 +120,7 @@ Sketch (names are suggestions):
 @Service(Service.Level.PROJECT)
 class ReviewTrackers(project: Project) : Disposable {
     /** Returns the tracker for [document], creating it if needed; released when [user] is disposed. */
-    fun acquire(document: Document, path: String, user: Disposable): DocumentReviewTracker
+    fun acquire(document: Document, user: Disposable): DocumentReviewTracker
 }
 
 /** Positions of one file's pending comments, kept current as the document changes. EDT only. */
@@ -137,6 +137,7 @@ class DocumentReviewTracker : Disposable {
 - The tracker subscribes to `REVIEW_CHANGED_TOPIC`: new comment ids for its path are anchored, removed ids dropped, edited text propagated (no re-anchoring needed for text-only edits).
 - `ReviewEditorDecorator.attach` acquires the tracker with the editor's decorations as `user`; Markit acquires it through the API (§4.2).
 - Orphaned state still goes to `ReviewStore.updateOrphaned` so the Review sidebar keeps showing ⚠.
+- *Implemented:* the tracker looks up the file's path on every sync instead of storing it, so renames and moves keep the markers (no re-attach). Views are also notified after every debounced edit sync, not only on range/orphaned changes; the code editor diffs (`DecorationDiff`) and redraws only what changed.
 - Note: Markit uses `PLACE_BEFORE_DEFAULT_EDITOR`, so a markdown file open in Markit usually also has a (possibly hidden) code editor tab. Both share one tracker; that's the point of tracking per document.
 
 `EditorReviewDecorations` becomes a pure renderer: on tracker change it diffs and (re)draws highlighters, gutter icons and inlays at the tracker's offsets. Its own document listener, alarm and anchoring code are deleted. Net effect on Agent CLI: less code in the editor layer, same behaviour.
@@ -195,7 +196,7 @@ Rules:
 interface ReviewTarget {
     val file: VirtualFile
     /** Current selection as source offsets, or the caret line when nothing is selected; null if unknown. */
-    fun selection(): IntRange?
+    fun selection(): TextRange?
     /** Where to open the popup for a range, in screen coordinates of the editor component. */
     fun popupLocation(startOffset: Int, endOffset: Int): RelativePoint?
 }
@@ -211,7 +212,8 @@ object AgentReviewDataKeys {
 
 ### 4.4 Popup and navigation
 
-- `ReviewCommentPopup.show` takes a `RelativePoint` instead of an `Editor` + line. The code-editor path computes the point as it does today.
+- `ReviewCommentPopup.show` takes a `RelativePoint` instead of an `Editor` + line. The code-editor path computes the point as it does today (`ReviewCommentPopup.belowLine`).
+- *Implemented:* `REVIEW_TARGET` wins over `EDITOR` when both are present. Go to Comment keeps a line/column `OpenFileDescriptor` (the tracker keeps the stored range current; no document loading on the EDT), so Markit's `navigateTo` must accept line/column descriptors. Edit Comment… with a non-text editor selected opens the popup centred on that editor.
 - **Go to Comment** in the Review view (`toolwindow/review/ReviewNodeActions.navigate`) changes from `openTextEditor(OpenFileDescriptor(project, file, line, column))` to `FileEditorManager.openEditor(OpenFileDescriptor(project, file, offset), true)`, where `offset` comes from the tracker if the file is open, else from the stored range via `LineIndex`. `openTextEditor` always picks the code editor; `openEditor` lets the selected editor (Markit, when it's the active tab) handle navigation. Markit's editor implements `NavigatableFileEditor` (§5.6). **Edit Comment…** from the sidebar keeps using the code editor when one is returned, and otherwise opens the popup through the API path.
 
 ### 4.5 Tests
