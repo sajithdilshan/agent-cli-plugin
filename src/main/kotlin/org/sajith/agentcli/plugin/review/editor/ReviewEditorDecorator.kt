@@ -9,11 +9,11 @@ import com.intellij.openapi.editor.event.EditorFactoryListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import org.sajith.agentcli.plugin.review.ReviewCommentEditing
 import org.sajith.agentcli.plugin.review.ReviewPaths
 import org.sajith.agentcli.plugin.review.ReviewStore
 import org.sajith.agentcli.plugin.review.tracking.DocumentReviewTracker
 import org.sajith.agentcli.plugin.review.tracking.ReviewTrackers
-import java.time.Instant
 
 /**
  * Attaches [EditorReviewDecorations] to every main editor showing a commentable project file. Each
@@ -41,20 +41,15 @@ class ReviewEditorDecorator(
         decorations.remove(editor)?.let(Disposer::dispose)
     }
 
-    /** Opens the edit popup for a comment shown in [editor]. */
+    /** Opens the edit popup for a comment shown in [editor], just below the commented lines. */
     fun editComment(
         editor: Editor,
         commentId: String,
     ) {
         val comment = store.find(commentId) ?: return
         val line = decorations[editor]?.endLineOf(commentId) ?: (comment.range.endLine - 1)
-        ReviewCommentPopup.show(
-            editor = editor,
-            belowLine = line.coerceIn(0, maxOf(0, editor.document.lineCount - 1)),
-            initialText = comment.text,
-            onSave = { text -> store.update(comment.copy(text = text, updatedAt = Instant.now().toString())) },
-            onDelete = { store.remove(commentId) },
-        )
+        val location = ReviewCommentPopup.belowLine(editor, line.coerceIn(0, maxOf(0, editor.document.lineCount - 1)))
+        ReviewCommentEditing.edit(project, commentId, location)
     }
 
     override fun dispose() {

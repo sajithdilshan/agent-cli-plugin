@@ -6,13 +6,16 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.awt.RelativePoint
+import org.sajith.agentcli.plugin.api.AgentReviewApi
 import org.sajith.agentcli.plugin.review.ReviewPaths
 import org.sajith.agentcli.plugin.review.ReviewStore
 import org.sajith.agentcli.plugin.review.editor.ReviewEditorDecorator
@@ -73,19 +76,29 @@ internal class ReviewNodeActions(
         if (answer == Messages.YES) store.removeAll()
     }
 
-    /** Opens the file at the comment's last known position and returns the editor. */
+    /**
+     * Opens the file at the comment's last known position. Uses [FileEditorManager.openEditor] rather
+     * than openTextEditor so the file's selected editor handles navigation: that may be another
+     * plugin's editor (e.g. Markit) rather than the code editor. Returns the file, or null if it's gone.
+     */
     private fun navigate(
         path: String,
         range: ReviewRange,
-    ): Editor? {
+    ): VirtualFile? {
         val file = ReviewPaths.findFile(project, path) ?: return null
         val descriptor = OpenFileDescriptor(project, file, range.startLine - 1, range.startColumn - 1)
-        return FileEditorManager.getInstance(project).openTextEditor(descriptor, true)
+        FileEditorManager.getInstance(project).openEditor(descriptor, true)
+        return file
     }
 
+    /** Edit popup in the code editor when that's the selected view, else centred on the selected editor. */
     private fun edit(comment: ReviewComment) {
-        val editor = navigate(comment.file, comment.range) ?: return
-        ReviewEditorDecorator.getInstance(project).editComment(editor, comment.id)
+        val file = navigate(comment.file, comment.range) ?: return
+        when (val selected = FileEditorManager.getInstance(project).getSelectedEditor(file)) {
+            is TextEditor -> ReviewEditorDecorator.getInstance(project).editComment(selected.editor, comment.id)
+            null -> Unit
+            else -> AgentReviewApi.getInstance(project).showEditCommentPopup(comment.id, RelativePoint.getCenterOf(selected.component))
+        }
     }
 
     private fun openReviewFile(batchId: String) {

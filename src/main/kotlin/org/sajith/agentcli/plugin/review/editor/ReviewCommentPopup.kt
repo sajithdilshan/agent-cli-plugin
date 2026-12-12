@@ -24,12 +24,14 @@ import javax.swing.JPanel
 /**
  * Small popup for writing or editing a comment: a text area plus Save / Cancel (and Delete when
  * editing). Ctrl+Enter (⌘↩ on macOS) saves, Esc cancels.
+ *
+ * It only needs a screen location, so any view can open it: the code editor uses [belowLine],
+ * other editors (e.g. Markit) pass a point next to the commented text.
  */
 object ReviewCommentPopup {
     fun show(
-        editor: Editor,
-        /** 0-based line the popup appears below. */
-        belowLine: Int,
+        /** Where the popup's top-left corner goes. */
+        location: RelativePoint,
         initialText: String,
         onSave: (String) -> Unit,
         onDelete: (() -> Unit)? = null,
@@ -103,9 +105,17 @@ object ReviewCommentPopup {
                 .setCancelOnClickOutside(false)
                 .createPopup()
 
-        val point = editor.logicalPositionToXY(LogicalPosition(belowLine + 1, 0))
+        popup.show(location)
+    }
+
+    /** The popup location just below the 0-based [line] of a code editor, slightly indented. */
+    fun belowLine(
+        editor: Editor,
+        line: Int,
+    ): RelativePoint {
+        val point = editor.logicalPositionToXY(LogicalPosition(line + 1, 0))
         val visible = editor.scrollingModel.visibleArea
         val x = maxOf(point.x, visible.x) + JBUI.scale(16)
-        popup.show(RelativePoint(editor.contentComponent, Point(x, point.y)))
+        return RelativePoint(editor.contentComponent, Point(x, point.y))
     }
 }

@@ -6,56 +6,73 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.vfs.VirtualFile
+import org.sajith.agentcli.plugin.api.AgentReviewApi
+import org.sajith.agentcli.plugin.api.AgentReviewDataKeys
+import org.sajith.agentcli.plugin.api.ReviewTarget
+import org.sajith.agentcli.plugin.review.ReviewCommentEditing
 import org.sajith.agentcli.plugin.review.ReviewPaths
 import org.sajith.agentcli.plugin.review.ReviewStore
 import org.sajith.agentcli.plugin.review.editor.ReviewCommentPopup
-import org.sajith.agentcli.plugin.review.editor.reviewRangeOf
-import org.sajith.agentcli.plugin.review.model.ReviewComment
-import java.time.Instant
-import java.util.UUID
 
 /**
- * Editor action "Add Agent Comment": comments on the selection, or on the caret line when nothing
- * is selected (docs/review_comments_plan.md §5.1).
+ * Action "Add Agent Comment": comments on the selection, or on the caret line when nothing is
+ * selected (docs/review_comments_plan.md §5.1).
+ *
+ * Works in two kinds of editors (docs/review_comments_markit_plan.md §4.3): IntelliJ code editors
+ * ([CommonDataKeys.EDITOR]), and other plugins' file editors that provide a [ReviewTarget]
+ * (e.g. Markit's rendered markdown view). [commentSource] decides which one to use.
  */
 class AddReviewCommentAction : DumbAwareAction() {
+    /** Where the comment comes from. */
+    internal enum class Source { EDITOR, REVIEW_TARGET }
+
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
     override fun update(e: AnActionEvent) {
         val project = e.project
-        val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-        e.presentation.isEnabledAndVisible =
-            project != null &&
-            e.getData(CommonDataKeys.EDITOR) != null &&
-            file != null &&
-            ReviewStore.getInstance(project).isAvailable &&
-            ReviewPaths.isCommentable(project, file)
+        val target = e.getData(AgentReviewDataKeys.REVIEW_TARGET)
+        val editor = e.getData(CommonDataKeys.EDITOR)
+        val file =
+            when (commentSource(hasEditor = editor != null, hasTarget = target != null)) {
+                Source.REVIEW_TARGET -> target?.file
+                Source.EDITOR -> e.getData(CommonDataKeys.VIRTUAL_FILE)
+                null -> null
+            }
+        e.presentation.isEnabledAndVisible = project != null && file != null && isCommentable(project, file)
     }
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val editor = e.getData(CommonDataKeys.EDITOR) ?: return
-        val file = e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return
-        val path = ReviewPaths.relativePath(project, file) ?: return
+        val target = e.getData(AgentReviewDataKeys.REVIEW_TARGET)
+        val editor = e.getData(CommonDataKeys.EDITOR)
+        when (commentSource(hasEditor = editor != null, hasTarget = target != null)) {
+            Source.REVIEW_TARGET -> commentOnTarget(project, target ?: return, e)
+            Source.EDITOR -> commentInEditor(project, editor ?: return, e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return)
+            null -> Unit
+        }
+    }
 
+    private fun isCommentable(
+        project: Project,
+        file: VirtualFile,
+    ): Boolean = ReviewStore.getInstance(project).isAvailable && ReviewPaths.isCommentable(project, file)
+
+    private fun commentInEditor(
+        project: Project,
+        editor: Editor,
+        file: VirtualFile,
+    ) {
+        val path = ReviewPaths.relativePath(project, file) ?: return
         val (start, end) = commentedRange(editor)
-        if (end - start > MAX_SELECTION_LENGTH) {
-            HintManager.getInstance().showErrorHint(
-                editor,
-                "Selection is too large to comment on (max ${"%,d".format(MAX_SELECTION_LENGTH)} characters).",
-            )
+        if (ReviewCommentEditing.isTooLarge(start, end)) {
+            HintManager.getInstance().showErrorHint(editor, ReviewCommentEditing.tooLargeMessage)
             return
         }
-        val document = editor.document
-        val snippet = document.immutableCharSequence.subSequence(start, end).toString()
-        val range = document.reviewRangeOf(start, end)
-
-        ReviewCommentPopup.show(editor, belowLine = range.endLine - 1, initialText = "", onSave = { text ->
-            val now = Instant.now().toString()
-            // contentHash is filled in by the editor decorations once they have anchored the comment.
-            val comment = ReviewComment(UUID.randomUUID().toString(), path, range, snippet, null, text, now, now)
-            ReviewStore.getInstance(project).add(comment)
-        })
+        val endLine = editor.document.getLineNumber(end)
+        ReviewCommentEditing.add(project, path, editor.document, start, end, ReviewCommentPopup.belowLine(editor, endLine))
     }
 
     /** Selection offsets, or the caret line without its line break. */
@@ -66,7 +83,33 @@ class AddReviewCommentAction : DumbAwareAction() {
         return editor.document.getLineStartOffset(line) to editor.document.getLineEndOffset(line)
     }
 
-    private companion object {
-        const val MAX_SELECTION_LENGTH = 20_000
+    /** Comments on a [ReviewTarget]'s selection; the API checks the range and shows errors. */
+    private fun commentOnTarget(
+        project: Project,
+        target: ReviewTarget,
+        e: AnActionEvent,
+    ) {
+        val selection = target.selection() ?: return
+        val location =
+            target.popupLocation(selection.startOffset, selection.endOffset)
+                ?: JBPopupFactory.getInstance().guessBestPopupLocation(e.dataContext)
+        AgentReviewApi.getInstance(project).showAddCommentPopup(target.file, selection.startOffset, selection.endOffset, location)
+    }
+
+    internal companion object {
+        /**
+         * Which editor to comment in. A [ReviewTarget] wins over a text editor: it is provided by
+         * the focused non-text editor itself, while an EDITOR in the same data context may come from
+         * further up (e.g. a hidden code editor tab of the same file).
+         */
+        fun commentSource(
+            hasEditor: Boolean,
+            hasTarget: Boolean,
+        ): Source? =
+            when {
+                hasTarget -> Source.REVIEW_TARGET
+                hasEditor -> Source.EDITOR
+                else -> null
+            }
     }
 }
