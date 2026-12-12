@@ -1,12 +1,8 @@
 package org.sajith.agentcli.plugin.review.editor
 
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.Inlay
-import com.intellij.openapi.editor.event.DocumentEvent
-import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.event.EditorMouseEvent
 import com.intellij.openapi.editor.event.EditorMouseListener
 import com.intellij.openapi.editor.markup.HighlighterLayer
@@ -15,13 +11,7 @@ import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.editor.markup.TextAttributes
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.JBColor
-import com.intellij.util.Alarm
-import com.intellij.util.concurrency.AppExecutorUtil
-import org.sajith.agentcli.plugin.review.Anchor
-import org.sajith.agentcli.plugin.review.ContentHash
-import org.sajith.agentcli.plugin.review.ReviewAnchorResolver
-import org.sajith.agentcli.plugin.review.ReviewStore
-import org.sajith.agentcli.plugin.review.model.ReviewComment
+import org.sajith.agentcli.plugin.review.tracking.DocumentReviewTracker
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 
@@ -29,16 +19,15 @@ import java.awt.event.ComponentEvent
  * The comment decorations of one editor: a highlight, a gutter icon and an inlay per comment
  * (docs/review_comments_plan.md §5.2–5.3).
  *
- * The [ReviewStore] is the single source of truth; this class only mirrors it. [sync] is called
- * whenever the store changes and adds or removes decorations by diffing against what is shown.
+ * Only draws: positions come from the file's shared [DocumentReviewTracker]
+ * (docs/review_comments_markit_plan.md §4.1). When the tracker reports a change, [redraw] diffs
+ * against what is shown and redraws only the comments that changed. Between reports the
+ * highlighters move with the text by themselves, exactly like the tracker's markers.
  *
- * Threading: everything here runs on the EDT except the anchoring and hashing, which run in a
- * non-blocking read action on a pooled thread so large files never freeze the editor.
+ * EDT only.
  */
 internal class EditorReviewDecorations(
     private val editor: Editor,
-    private val filePath: String,
-    private val store: ReviewStore,
     private val onEditRequested: (editor: Editor, commentId: String) -> Unit,
 ) : Disposable {
     /** What is currently drawn for one comment. */
@@ -47,30 +36,16 @@ internal class EditorReviewDecorations(
         val orphaned: Boolean,
         val highlighter: RangeHighlighter,
         val inlay: Inlay<ReviewCommentInlayRenderer>?,
-    )
+    ) {
+        /** What this shows, or null if the highlighter was invalidated and must be redrawn. */
+        fun drawn(): DecorationDiff.Drawn? =
+            if (highlighter.isValid) DecorationDiff.Drawn(text, orphaned, highlighter.startOffset, highlighter.endOffset) else null
+    }
 
     private val shown = HashMap<String, Shown>()
-
-    /** Comments being anchored in the background right now; avoids starting the same work twice. */
-    private val anchoring = HashSet<String>()
-
-    private val rangeSyncAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
-
-    /** Set when the whole text was replaced (e.g. the agent rewrote the file on disk). */
-    private var wholeTextReplaced = false
+    private var tracker: DocumentReviewTracker? = null
 
     init {
-        editor.document.addDocumentListener(
-            object : DocumentListener {
-                override fun documentChanged(event: DocumentEvent) {
-                    if (shown.isEmpty()) return
-                    if (event.isWholeTextReplaced) wholeTextReplaced = true
-                    rangeSyncAlarm.cancelAllRequests()
-                    rangeSyncAlarm.addRequest(::syncAfterEdit, RANGE_SYNC_DELAY_MS)
-                }
-            },
-            this,
-        )
         editor.addEditorMouseListener(
             object : EditorMouseListener {
                 override fun mouseClicked(event: EditorMouseEvent) {
@@ -94,141 +69,29 @@ internal class EditorReviewDecorations(
         Disposer.register(this) { editor.component.removeComponentListener(resizeListener) }
     }
 
-    /** Brings the decorations in line with the store. */
-    fun sync() {
-        val comments = store.commentsForFile(filePath)
-        val byId = comments.associateBy { it.id }
-        val orphanedIds = store.orphanedIds
+    /** Starts drawing [tracker]'s comments. Called once, right after construction. */
+    fun show(tracker: DocumentReviewTracker) {
+        this.tracker = tracker
+        tracker.addListener(::redraw, this)
+        redraw()
+    }
 
-        // Gone from the store (deleted or submitted).
-        (shown.keys - byId.keys).forEach(::removeDecoration)
-
-        // Text edited, or orphaned state changed: redraw the inlay and gutter icon in place.
-        for ((id, current) in shown.toList()) {
-            val comment = byId.getValue(id)
-            val orphaned = id in orphanedIds
-            if (current.text != comment.text || current.orphaned != orphaned) {
-                val start = current.highlighter.startOffset
-                val end = current.highlighter.endOffset
-                removeDecoration(id)
-                addDecoration(comment, start, end, orphaned)
-            }
+    /** Brings the decorations in line with the tracker, redrawing only comments that changed. */
+    private fun redraw() {
+        val current = tracker?.tracked ?: return
+        val plan = DecorationDiff.plan(shown.mapValues { (_, decoration) -> decoration.drawn() }, current)
+        plan.remove.forEach(::removeDecoration)
+        for (item in plan.draw) {
+            removeDecoration(item.comment.id)
+            addDecoration(item)
         }
-
-        // New comments (or ones whose markers were lost) need anchoring first.
-        anchor(comments.filter { it.id !in shown && it.id !in anchoring })
     }
 
-    /** Resolves [comments] against the current text in the background, then draws them. */
-    private fun anchor(comments: List<ReviewComment>) {
-        if (comments.isEmpty()) return
-        val ids = comments.map { it.id }
-        anchoring += ids
-        val document = editor.document
-        ReadAction
-            .nonBlocking<ReviewAnchorResolver.Resolution> { ReviewAnchorResolver.resolveAll(document.immutableCharSequence, comments) }
-            .expireWith(this)
-            .finishOnUiThread(ModalityState.nonModal()) { resolution ->
-                anchoring -= ids.toSet()
-                applyAnchors(ids, resolution)
-            }.submit(AppExecutorUtil.getAppExecutorService())
-    }
-
-    /**
-     * Draws freshly anchored comments and writes their current location back to the store.
-     * Runs on the EDT; the non-blocking read action guarantees the document hasn't changed since
-     * [resolution] was computed.
-     */
-    private fun applyAnchors(
-        ids: List<String>,
-        resolution: ReviewAnchorResolver.Resolution,
-    ) {
-        val pending = store.commentsForFile(filePath).associateBy { it.id }
-        val relocated = mutableListOf<ReviewComment>()
-        val orphaned = mutableSetOf<String>()
-        for (id in ids) {
-            val comment = pending[id] ?: continue // deleted while we were anchoring
-            if (id in shown) continue
-            when (val anchor = resolution.anchors.getValue(id)) {
-                is Anchor.Found -> {
-                    addDecoration(comment, anchor.startOffset, anchor.endOffset, orphaned = false)
-                    val located = locate(comment, anchor.startOffset, anchor.endOffset, resolution.contentHash)
-                    if (located != comment) relocated += located
-                }
-                is Anchor.Orphaned -> {
-                    val lineStart = editor.document.getLineStartOffset(anchor.line)
-                    addDecoration(comment, lineStart, lineStart, orphaned = true)
-                    orphaned += id
-                }
-            }
-        }
-        store.updateOrphaned(ids, orphaned)
-        store.updateAll(relocated)
-    }
-
-    /**
-     * After the user (or the agent) edited the document: re-anchor comments whose markers were
-     * lost, and save the tracked location of the rest.
-     */
-    private fun syncAfterEdit() {
-        if (editor.isDisposed) return
-        val reanchorEverything = wholeTextReplaced
-        wholeTextReplaced = false
-        val pending = store.commentsForFile(filePath).associateBy { it.id }
-
-        val lost =
-            shown
-                .filter { (id, decoration) ->
-                    val highlighter = decoration.highlighter
-                    val collapsed = highlighter.startOffset == highlighter.endOffset && pending[id]?.snippet?.isNotBlank() == true
-                    reanchorEverything || !highlighter.isValid || (!decoration.orphaned && collapsed)
-                }.keys
-                .toList()
-        lost.forEach(::removeDecoration)
-        // A null hash forces a search by snippet instead of trusting the stored range.
-        anchor(lost.mapNotNull { pending[it]?.copy(contentHash = null) })
-
-        val tracked =
-            shown
-                .filterValues {
-                    !it.orphaned
-                }.mapNotNull { (id, decoration) -> pending[id]?.let { it to decoration.highlighter } }
-        if (tracked.isEmpty()) return
-        val document = editor.document
-        ReadAction
-            .nonBlocking<List<ReviewComment>> {
-                val hash = ContentHash.of(document.immutableCharSequence)
-                tracked
-                    .filter { (_, highlighter) -> highlighter.isValid }
-                    .map { (comment, highlighter) -> locate(comment, highlighter.startOffset, highlighter.endOffset, hash) }
-                    .filter { it != pending[it.id] }
-            }.expireWith(this)
-            .finishOnUiThread(ModalityState.nonModal()) { store.updateAll(it) }
-            .submit(AppExecutorUtil.getAppExecutorService())
-    }
-
-    /** [comment] with its range, snippet and hash taken from the current document. Needs read access. */
-    private fun locate(
-        comment: ReviewComment,
-        start: Int,
-        end: Int,
-        contentHash: String,
-    ): ReviewComment {
-        val document = editor.document
-        val text = document.immutableCharSequence.subSequence(start, end).toString()
-        return comment.copy(
-            range = document.reviewRangeOf(start, end),
-            snippet = text.ifEmpty { comment.snippet },
-            contentHash = contentHash,
-        )
-    }
-
-    private fun addDecoration(
-        comment: ReviewComment,
-        start: Int,
-        end: Int,
-        orphaned: Boolean,
-    ) {
+    private fun addDecoration(item: DocumentReviewTracker.Tracked) {
+        val comment = item.comment
+        val start = item.startOffset
+        val end = item.endOffset
+        val orphaned = item.orphaned
         val document = editor.document
         val markup = editor.markupModel
         val highlighter =
@@ -262,9 +125,8 @@ internal class EditorReviewDecorations(
     }
 
     private companion object {
-        const val RANGE_SYNC_DELAY_MS = 500
-        const val LAYER = HighlighterLayer.SELECTION - 1
-        val HIGHLIGHT =
+        private const val LAYER = HighlighterLayer.SELECTION - 1
+        private val HIGHLIGHT =
             TextAttributes().apply {
                 backgroundColor = JBColor(0xFFF4D6, 0x3D3826)
             }

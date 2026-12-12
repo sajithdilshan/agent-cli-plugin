@@ -1,6 +1,5 @@
 package org.sajith.agentcli.plugin.review.editor
 
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -44,11 +43,8 @@ class ReviewFileListener(
                 newPath?.let { comment.copy(file = it) }
             }
         if (moved.isEmpty()) return
+        // Open files need nothing more: their trackers look up the new path on the next sync.
         store.updateAll(moved)
-        ApplicationManager.getApplication().invokeLater(
-            { ReviewEditorDecorator.getInstance(project).reattachAll() },
-            project.disposed,
-        )
     }
 
     internal companion object {

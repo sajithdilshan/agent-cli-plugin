@@ -11,11 +11,14 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import org.sajith.agentcli.plugin.review.ReviewPaths
 import org.sajith.agentcli.plugin.review.ReviewStore
+import org.sajith.agentcli.plugin.review.tracking.DocumentReviewTracker
+import org.sajith.agentcli.plugin.review.tracking.ReviewTrackers
 import java.time.Instant
 
 /**
- * Attaches [EditorReviewDecorations] to every main editor showing a commentable project file, and
- * keeps them in sync with the [ReviewStore]. All methods run on the EDT.
+ * Attaches [EditorReviewDecorations] to every main editor showing a commentable project file. Each
+ * one draws from the file's shared [DocumentReviewTracker], acquired from [ReviewTrackers]. All
+ * methods run on the EDT.
  */
 @Service(Service.Level.PROJECT)
 class ReviewEditorDecorator(
@@ -24,34 +27,18 @@ class ReviewEditorDecorator(
     private val store = ReviewStore.getInstance(project)
     private val decorations = HashMap<Editor, EditorReviewDecorations>()
 
-    init {
-        project.messageBus.connect(this).subscribe(
-            ReviewStore.REVIEW_CHANGED_TOPIC,
-            ReviewStore.ReviewChangeListener { decorations.values.forEach { it.sync() } },
-        )
-    }
-
     fun attach(editor: Editor) {
         if (editor.editorKind != EditorKind.MAIN_EDITOR || editor in decorations || !store.isAvailable) return
         val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
         if (!ReviewPaths.isCommentable(project, file)) return
-        val path = ReviewPaths.relativePath(project, file) ?: return
-        val editorDecorations = EditorReviewDecorations(editor, path, store, ::editComment)
+        val editorDecorations = EditorReviewDecorations(editor, ::editComment)
         Disposer.register(this, editorDecorations)
         decorations[editor] = editorDecorations
-        editorDecorations.sync()
+        editorDecorations.show(ReviewTrackers.getInstance(project).acquire(editor.document, editorDecorations))
     }
 
     fun detach(editor: Editor) {
         decorations.remove(editor)?.let(Disposer::dispose)
-    }
-
-    /** Re-attaches all editors after files were renamed or moved, so they pick up the new paths. */
-    fun reattachAll() {
-        decorations.keys.toList().forEach { editor ->
-            detach(editor)
-            attach(editor)
-        }
     }
 
     /** Opens the edit popup for a comment shown in [editor]. */
