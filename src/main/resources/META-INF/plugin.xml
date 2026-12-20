@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>org.sajith.agentcli.plugin</id>
     <name>Agent CLI</name>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
     <vendor>Sajith Edirisinghe</vendor>
 
     <description><![CDATA[
@@ -22,6 +22,10 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>1.5.0</h3>
+    <ul>
+        <li>Updated the embedded terminal to xterm.js 6.1.0-beta.340: resizing while an agent is writing output no longer replays or misplaces text, tall Nerd Font glyphs are no longer clipped, wide characters and selections behave correctly after a resize, links on wrapped lines work reliably, and pressing a modifier key alone no longer affects keyboard input.</li>
+    </ul>
     <h3>1.4.0</h3>
     <ul>
         <li>Review comment popups follow their text while scrolling, save what you typed when the text scrolls out of view or when you click outside, and close when their comment is deleted. Esc and Cancel discard.</li>
